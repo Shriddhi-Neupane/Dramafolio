@@ -1122,14 +1122,13 @@
               <span>📺 Dramas</span>
         <div class="mb-4 px-2.5 py-2 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span id="cloudSyncStatusText" class="text-xs font-semibold text-[var(--text-secondary)]">⏳ Initializing cloud...</span>
+            <span id="cloudSyncStatusText" class="text-xs font-semibold text-[var(--text-secondary)]">☁️ Ready to sync</span>
             <button type="button" id="syncNowBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-xs">Sync</button>
           </div>
-          <p id="cloudUserIdText" class="text-[10px] font-mono text-[var(--text-muted)] break-all hidden"></p>
+          <p id="cloudUserIdText" class="text-[11px] text-[var(--text-muted)] truncate">Code channel: hello</p>
           <div class="flex items-center gap-1.5 flex-wrap">
-            <button type="button" id="openCloudSetupBtn" class="btn btn-secondary btn-sm !py-1 !px-2 !text-[11px] flex-1">⚙️ Cloud Setup</button>
-            <button type="button" id="exportDataBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-[11px]">Export</button>
-            <button type="button" id="importDataBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-[11px]">Import</button>
+            <button type="button" id="exportDataBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-[11px] flex-1">Export</button>
+            <button type="button" id="importDataBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-[11px] flex-1">Import</button>
             <input id="importDataFileInput" type="file" accept="application/json,.json" class="hidden" />
           </div>
         </div>
@@ -1735,26 +1734,19 @@
   <!-- TOAST CONTAINER -->
   <div id="toastContainer" aria-live="polite"></div>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-      initializeFirestore,
-      doc,
-      getDoc,
-      setDoc,
-      deleteDoc,
-      onSnapshot,
-      collection
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
+  <script>
     const ACCESS_CODE = "hello";
     const STORAGE_KEY = "watchfolio_state_v1";
     const THEME_KEY = "watchfolio_theme_v1";
     const REMEMBER_KEY = "watchfolio_remember_v1";
     const SESSION_KEY = "watchfolio_session_unlocked_v1";
-    const CUSTOM_CLOUD_CONFIG_KEY = "watchfolio_custom_firebase_config_v1";
-    const CUSTOM_FIREBASE_CONFIG = null;
+    const ACTIVE_CODE_KEY = "watchfolio_active_code_v1";
+
+    // Code-keyed shared cloud storage endpoints (no Firebase SDK required)
+    const CLOUD_NAMESPACES = [
+      "https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/",
+      "https://kvdb.io/watchfolio_code_sync_v1/"
+    ];
 
     const DEFAULT_CATEGORIES = ["K-Drama", "C-Drama", "J-Drama", "Thai Drama", "Anime", "Movie"];
     const DEFAULT_GENRES = [
@@ -1770,23 +1762,19 @@
       "Sci-Fi"
     ];
 
-    const appId = typeof __app_id !== "undefined" && __app_id ? String(__app_id) : "watchfolio-default";
-
-    let auth = null;
-    let db = null;
-    let cloudUser = null;
-    let cloudMetaDocRef = null;
-    let cloudItemsColRef = null;
-    let cloudInitPromise = null;
+    let activeAccessCode = ACCESS_CODE;
     let cloudSaveTimer = null;
-    let unsubscribeMeta = null;
-    let unsubscribeItems = null;
-    let isApplyingCloudSnapshot = false;
-    let hasCompletedInitialCloudSync = false;
-    let remoteMeta = {};
-    let remoteItemsMap = new Map();
-    let knownCloudItemIds = new Set();
-    let localSnapshotBeforeCloud = null;
+    let cloudPollTimer = null;
+    let isSyncingNow = false;
+    let hasLoadedRemoteForCode = false;
+    let state = {
+      dramas: [],
+      anime: [],
+      movies: [],
+      categories: [...DEFAULT_CATEGORIES],
+      genres: [...DEFAULT_GENRES],
+      updatedAt: 0
+    };
 
     const DEFAULT_STATE = {
       dramas: [
@@ -1836,51 +1824,67 @@
         }
       ],
       categories: [...DEFAULT_CATEGORIES],
-      genres: [...DEFAULT_GENRES]
+      genres: [...DEFAULT_GENRES],
+      updatedAt: 1730000003000
     };
 
     function cloneDefaultState() {
       return JSON.parse(JSON.stringify(DEFAULT_STATE));
     }
 
+    function normalizeImportedState(parsed) {
+      const safe = parsed && typeof parsed === "object" ? parsed : {};
+      const mergedCats = Array.from(
+        new Set([...DEFAULT_CATEGORIES, ...(Array.isArray(safe.categories) ? safe.categories : [])])
+      );
+      const mergedGenres = Array.from(
+        new Set([...DEFAULT_GENRES, ...(Array.isArray(safe.genres) ? safe.genres : [])])
+      );
+      return {
+        dramas: Array.isArray(safe.dramas) ? safe.dramas : [],
+        anime: Array.isArray(safe.anime) ? safe.anime : [],
+        movies: Array.isArray(safe.movies) ? safe.movies : [],
+        categories: mergedCats,
+        genres: mergedGenres,
+        updatedAt: Number(safe.updatedAt) || Date.now()
+      };
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return cloneDefaultState();
-        const parsed = JSON.parse(raw);
-        const mergedCats = Array.from(
-          new Set([...DEFAULT_CATEGORIES, ...(Array.isArray(parsed.categories) ? parsed.categories : [])])
-        );
-        const mergedGenres = Array.from(
-          new Set([...DEFAULT_GENRES, ...(Array.isArray(parsed.genres) ? parsed.genres : [])])
-        );
-        return {
-          dramas: Array.isArray(parsed.dramas) ? parsed.dramas : [],
-          anime: Array.isArray(parsed.anime) ? parsed.anime : [],
-          movies: Array.isArray(parsed.movies) ? parsed.movies : [],
-          categories: mergedCats,
-          genres: mergedGenres
-        };
+        return normalizeImportedState(JSON.parse(raw));
       } catch {
         return cloneDefaultState();
       }
     }
 
     function saveState() {
-      // Keep a working session cache in memory & fallback cache, while treating Firestore as primary storage
+      state.updatedAt = Date.now();
       try {
-        localSnapshotBeforeCloud = JSON.parse(JSON.stringify(state));
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch {}
       scheduleCloudSync();
     }
 
+    function getChannelKeyForCode(code) {
+      const clean = String(code || ACCESS_CODE).trim().toLowerCase();
+      return `watchfolio_shared_${encodeURIComponent(clean)}_v1`;
+    }
+
     function updateSyncStatusBadge(text, stateKind = "loading") {
       const el = document.getElementById("cloudSyncStatusText");
-      const uidEl = document.getElementById("cloudUserIdText");
+      const codeEl = document.getElementById("cloudUserIdText");
       if (el) {
         el.textContent = text;
-        el.classList.remove("text-emerald-700", "dark:text-emerald-300", "text-red-600", "dark:text-red-400", "text-[var(--text-secondary)]");
+        el.classList.remove(
+          "text-emerald-700",
+          "dark:text-emerald-300",
+          "text-red-600",
+          "dark:text-red-400",
+          "text-[var(--text-secondary)]"
+        );
         if (stateKind === "success") {
           el.classList.add("text-emerald-700", "dark:text-emerald-300");
         } else if (stateKind === "error") {
@@ -1889,389 +1893,151 @@
           el.classList.add("text-[var(--text-secondary)]");
         }
       }
-      if (uidEl) {
-        if (cloudUser && cloudUser.uid) {
-          uidEl.textContent = `Library ID: ${cloudUser.uid}`;
-          uidEl.classList.remove("hidden");
-        } else {
-          uidEl.textContent = "";
-          uidEl.classList.add("hidden");
-        }
+      if (codeEl) {
+        codeEl.textContent = `Code channel: ${activeAccessCode}`;
       }
     }
 
-    function getUserMetaDocRef() {
-      if (!db || !cloudUser || !cloudUser.uid) return null;
-      return doc(db, "artifacts", appId, "users", cloudUser.uid, "watchfolio_meta", "profile");
+    // Read shared state for the active access code from cloud key-value endpoint
+    async function fetchRemoteStateForCode(code) {
+      const key = getChannelKeyForCode(code);
+
+      // 1) Try keyvalue.immanuel.co
+      try {
+        const res = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${key}`, {
+          method: "GET",
+          cache: "no-store"
+        });
+        if (res.ok) {
+          const text = await res.text();
+          if (text && text !== "null" && text !== '""') {
+            const unquoted = text.startsWith('"') && text.endsWith('"') ? JSON.parse(text) : text;
+            const parsed = typeof unquoted === "string" ? JSON.parse(unquoted) : unquoted;
+            if (parsed && typeof parsed === "object") {
+              return normalizeImportedState(parsed);
+            }
+          }
+        }
+      } catch {}
+
+      // 2) Fallback to kvdb.io bucket keyed by access code
+      try {
+        const res = await fetch(`https://kvdb.io/watchfolio_code_sync_v1/${key}`, {
+          method: "GET",
+          cache: "no-store"
+        });
+        if (res.ok) {
+          const text = await res.text();
+          if (text) {
+            const parsed = JSON.parse(text);
+            if (parsed && typeof parsed === "object") {
+              return normalizeImportedState(parsed);
+            }
+          }
+        }
+      } catch {}
+
+      return null;
     }
 
-    function getUserItemsColRef() {
-      if (!db || !cloudUser || !cloudUser.uid) return null;
-      return collection(db, "artifacts", appId, "users", cloudUser.uid, "watchfolio_items");
+    // Write shared state for the active access code to cloud key-value endpoint
+    async function writeRemoteStateForCode(code, dataObj) {
+      const key = getChannelKeyForCode(code);
+      const payloadStr = JSON.stringify(dataObj);
+      let wroteAny = false;
+
+      try {
+        const res = await fetch(
+          `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${key}/${encodeURIComponent(payloadStr)}`,
+          {
+            method: "POST"
+          }
+        );
+        if (res.ok) wroteAny = true;
+      } catch {}
+
+      try {
+        const res = await fetch(`https://kvdb.io/watchfolio_code_sync_v1/${key}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payloadStr
+        });
+        if (res.ok) wroteAny = true;
+      } catch {}
+
+      return wroteAny;
     }
 
-    function mergeItemLists(primaryList, secondaryList) {
-      const byId = new Map();
-      const orderedIds = [];
+    async function syncWithCodeCloud(options = {}) {
+      const { showMessage = false, forcePush = false } = options;
+      if (isSyncingNow) return;
+      isSyncingNow = true;
+      updateSyncStatusBadge("⏳ Syncing code data...", "loading");
 
-      const addItem = (kind, rawItem) => {
-        if (!rawItem || !rawItem.id) return;
-        const id = String(rawItem.id);
-        const existing = byId.get(id);
-        if (!existing) {
-          byId.set(id, { kind, item: JSON.parse(JSON.stringify(rawItem)) });
-          orderedIds.push(id);
+      try {
+        const remote = await fetchRemoteStateForCode(activeAccessCode);
+        const localTs = Number(state.updatedAt) || 0;
+        const remoteTs = remote ? Number(remote.updatedAt) || 0 : 0;
+
+        if (remote && (!hasLoadedRemoteForCode || (remoteTs > localTs && !forcePush))) {
+          state = normalizeImportedState(remote);
+          hasLoadedRemoteForCode = true;
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          } catch {}
+          renderAll();
+          updateSyncStatusBadge("✅ Synced across devices", "success");
+          if (showMessage) showToast(`Synced data for code "${activeAccessCode}"`);
           return;
         }
-        const existingTs = Number(existing.item.updatedAt ?? existing.item.createdAt ?? 0);
-        const incomingTs = Number(rawItem.updatedAt ?? rawItem.createdAt ?? 0);
-        if (incomingTs >= existingTs) {
-          byId.set(id, { kind, item: JSON.parse(JSON.stringify(rawItem)) });
+
+        const pushed = await writeRemoteStateForCode(activeAccessCode, state);
+        hasLoadedRemoteForCode = true;
+        if (pushed) {
+          updateSyncStatusBadge("✅ Synced across devices", "success");
+          if (showMessage) showToast(`Saved & synced for code "${activeAccessCode}"`);
+        } else {
+          updateSyncStatusBadge("⚠️ Offline / Retrying sync", "error");
+          if (showMessage) showToast("Saved locally; will retry cloud sync");
         }
-      };
-
-      (primaryList || []).forEach((entry) => addItem(entry.kind, entry.item));
-      (secondaryList || []).forEach((entry) => addItem(entry.kind, entry.item));
-
-      return { byId, orderedIds };
-    }
-
-    function rebuildStateFromCloud() {
-      isApplyingCloudSnapshot = true;
-      try {
-        const dramas = [];
-        const anime = [];
-        const movies = [];
-
-        remoteItemsMap.forEach((entry) => {
-          if (!entry || !entry.item || !entry.item.id) return;
-          if (entry.kind === "drama") dramas.push(entry.item);
-          else if (entry.kind === "anime") anime.push(entry.item);
-          else if (entry.kind === "movie") movies.push(entry.item);
-        });
-
-        const orderIds = (list, orderArr) => {
-          if (!Array.isArray(orderArr) || orderArr.length === 0) return list;
-          const rank = new Map(orderArr.map((id, i) => [id, i]));
-          return [...list].sort((a, b) => {
-            const ra = rank.has(a.id) ? rank.get(a.id) : 999999;
-            const rb = rank.has(b.id) ? rank.get(b.id) : 999999;
-            return ra - rb;
-          });
-        };
-
-        const mergedCats = Array.from(
-          new Set([
-            ...DEFAULT_CATEGORIES,
-            ...(Array.isArray(state.categories) ? state.categories : []),
-            ...(Array.isArray(remoteMeta?.categories) ? remoteMeta.categories : [])
-          ])
-        );
-        const mergedGenres = Array.from(
-          new Set([
-            ...DEFAULT_GENRES,
-            ...(Array.isArray(state.genres) ? state.genres : []),
-            ...(Array.isArray(remoteMeta?.genres) ? remoteMeta.genres : [])
-          ])
-        );
-
-        state = {
-          dramas: orderIds(dramas, remoteMeta?.dramaOrder),
-          anime: orderIds(anime, remoteMeta?.animeOrder),
-          movies: orderIds(movies, remoteMeta?.movieOrder),
-          categories: mergedCats,
-          genres: mergedGenres
-        };
-
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch {}
-        renderAll();
+      } catch {
+        updateSyncStatusBadge("⚠️ Sync retry pending", "error");
+        if (showMessage) showToast("Could not reach sync server right now");
       } finally {
-        isApplyingCloudSnapshot = false;
-      }
-    }
-
-    async function pushStateToCloud(showMessage = false) {
-      if (!cloudUser || !cloudMetaDocRef || !cloudItemsColRef) {
-        await initCloudSync();
-      }
-      if (!cloudMetaDocRef || !cloudItemsColRef || !cloudUser || !cloudUser.uid || isApplyingCloudSnapshot) {
-        if (showMessage) {
-          showToast("Configure Firebase in Cloud Setup to sync across devices");
-        }
-        return;
-      }
-
-      updateSyncStatusBadge("⏳ Syncing to Firestore...", "loading");
-      try {
-        const currentIds = new Set();
-        const writes = [];
-
-        const enqueueItems = (kind, list) => {
-          (list || []).forEach((item) => {
-            if (!item || !item.id) return;
-            const docKey = `${kind}_${item.id}`;
-            currentIds.add(docKey);
-            const itemDocRef = doc(db, "artifacts", appId, "users", cloudUser.uid, "watchfolio_items", docKey);
-            writes.push(
-              setDoc(itemDocRef, {
-                kind,
-                item,
-                updatedAt: Number(item.updatedAt ?? item.createdAt ?? Date.now())
-              })
-            );
-          });
-        };
-
-        enqueueItems("drama", state.dramas);
-        enqueueItems("anime", state.anime);
-        enqueueItems("movie", state.movies);
-
-        knownCloudItemIds.forEach((oldDocKey) => {
-          if (!currentIds.has(oldDocKey)) {
-            const delRef = doc(db, "artifacts", appId, "users", cloudUser.uid, "watchfolio_items", oldDocKey);
-            writes.push(deleteDoc(delRef));
-          }
-        });
-
-        writes.push(
-          setDoc(
-            cloudMetaDocRef,
-            {
-              categories: state.categories || DEFAULT_CATEGORIES,
-              genres: state.genres || DEFAULT_GENRES,
-              dramaOrder: (state.dramas || []).map((d) => d.id),
-              animeOrder: (state.anime || []).map((a) => a.id),
-              movieOrder: (state.movies || []).map((m) => m.id),
-              updatedAt: Date.now()
-            },
-            { merge: true }
-          )
-        );
-
-        await Promise.all(writes);
-        knownCloudItemIds = currentIds;
-        hasCompletedInitialCloudSync = true;
-        updateSyncStatusBadge("✅ Synced with Firestore", "success");
-        if (showMessage) showToast("Watchfolio synced to Firestore");
-      } catch (err) {
-        updateSyncStatusBadge("⚠️ Firestore sync error", "error");
-        if (showMessage) showToast("Could not sync with Firestore — check rules & network");
+        isSyncingNow = false;
       }
     }
 
     function scheduleCloudSync() {
-      if (isApplyingCloudSnapshot) return;
-      if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
+      if (cloudSaveTimer) {
+        clearTimeout(cloudSaveTimer);
+      }
       cloudSaveTimer = setTimeout(() => {
-        pushStateToCloud(false);
-      }, 280);
+        syncWithCodeCloud({ showMessage: false, forcePush: true });
+      }, 650);
     }
 
-    function resolveFirebaseConfig() {
-      if (CUSTOM_FIREBASE_CONFIG && typeof CUSTOM_FIREBASE_CONFIG === "object" && CUSTOM_FIREBASE_CONFIG.projectId) {
-        return CUSTOM_FIREBASE_CONFIG;
-      }
+    function startCodeSyncPolling(code) {
+      activeAccessCode = String(code || ACCESS_CODE).trim().toLowerCase() || ACCESS_CODE;
+      hasLoadedRemoteForCode = false;
       try {
-        const savedCustom = localStorage.getItem(CUSTOM_CLOUD_CONFIG_KEY);
-        if (savedCustom) {
-          const parsedCustom = JSON.parse(savedCustom);
-          if (parsedCustom && typeof parsedCustom === "object" && parsedCustom.projectId) {
-            return parsedCustom;
-          }
-        }
+        localStorage.setItem(ACTIVE_CODE_KEY, activeAccessCode);
       } catch {}
-      if (typeof __firebase_config !== "undefined" && __firebase_config) {
-        const envConfig = typeof __firebase_config === "string" ? JSON.parse(__firebase_config) : __firebase_config;
-        if (envConfig && typeof envConfig === "object" && envConfig.projectId) {
-          return envConfig;
-        }
+
+      if (cloudPollTimer) {
+        clearInterval(cloudPollTimer);
       }
-      return null;
+
+      syncWithCodeCloud({ showMessage: false, forcePush: false });
+
+      cloudPollTimer = setInterval(() => {
+        if (!document.hidden && !isSyncingNow) {
+          syncWithCodeCloud({ showMessage: false, forcePush: false });
+        }
+      }, 15000);
     }
 
-    async function reconnectCloudSync(customConfigJson = "") {
-      if (typeof unsubscribeMeta === "function") {
-        unsubscribeMeta();
-        unsubscribeMeta = null;
-      }
-      if (typeof unsubscribeItems === "function") {
-        unsubscribeItems();
-        unsubscribeItems = null;
-      }
-      cloudInitPromise = null;
-      cloudUser = null;
-      cloudMetaDocRef = null;
-      cloudItemsColRef = null;
-      hasCompletedInitialCloudSync = false;
-
-      try {
-        const trimmed = String(customConfigJson || "").trim();
-        if (trimmed) {
-          const normalized = trimmed.replace(/([{,]\s*)([A-Za-z0-9_]+)\s*:/g, '$1"$2":');
-          const parsed = JSON.parse(normalized);
-          if (!parsed || typeof parsed !== "object" || !parsed.projectId) {
-            showToast("Config must include a valid projectId");
-            return false;
-          }
-          localStorage.setItem(CUSTOM_CLOUD_CONFIG_KEY, JSON.stringify(parsed));
-        } else {
-          localStorage.removeItem(CUSTOM_CLOUD_CONFIG_KEY);
-        }
-      } catch {
-        showToast("Invalid Firebase config JSON");
-        return false;
-      }
-
-      await initCloudSync();
-      if (cloudUser && cloudMetaDocRef && cloudItemsColRef) {
-        await pushStateToCloud(true);
-      }
-      return true;
-    }
-
-    async function initCloudSync() {
-      if (cloudInitPromise) return cloudInitPromise;
-      cloudInitPromise = (async () => {
-        updateSyncStatusBadge("⏳ Connecting to Firestore...", "loading");
-        try {
-          const firebaseConfig = resolveFirebaseConfig();
-          if (!firebaseConfig) {
-            updateSyncStatusBadge("⚠️ Firestore not configured — click Cloud Setup", "error");
-            return;
-          }
-
-          const app = initializeApp(firebaseConfig, `watchfolio-app-${firebaseConfig.projectId}`);
-          auth = getAuth(app);
-          db = initializeFirestore(app, {
-            experimentalForceLongPolling: true,
-            useFetchStreams: false
-          });
-
-          if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
-            await signInWithCustomToken(auth, __initial_auth_token);
-          } else {
-            await signInAnonymously(auth);
-          }
-
-          cloudUser = auth.currentUser;
-          if (!cloudUser || !cloudUser.uid) {
-            updateSyncStatusBadge("⚠️ Authentication failed", "error");
-            return;
-          }
-
-          cloudMetaDocRef = getUserMetaDocRef();
-          cloudItemsColRef = getUserItemsColRef();
-          if (!cloudMetaDocRef || !cloudItemsColRef) {
-            updateSyncStatusBadge("⚠️ Cloud path unavailable", "error");
-            return;
-          }
-
-          // Capture local entries before cloud snapshots arrive so existing data is safely merged & migrated
-          const localEntries = [
-            ...(state.dramas || []).map((item) => ({ kind: "drama", item })),
-            ...(state.anime || []).map((item) => ({ kind: "anime", item })),
-            ...(state.movies || []).map((item) => ({ kind: "movie", item }))
-          ];
-
-          try {
-            const metaSnap = await getDoc(cloudMetaDocRef);
-            if (metaSnap.exists()) {
-              remoteMeta = metaSnap.data() || {};
-            }
-          } catch {}
-
-          let receivedInitialItems = false;
-
-          unsubscribeMeta = onSnapshot(
-            cloudMetaDocRef,
-            (metaSnap) => {
-              if (!metaSnap.exists()) return;
-              remoteMeta = metaSnap.data() || {};
-              if (receivedInitialItems) {
-                rebuildStateFromCloud();
-                updateSyncStatusBadge("✅ Synced with Firestore", "success");
-              }
-            },
-            () => {
-              updateSyncStatusBadge("⚠️ Firestore listener error", "error");
-            }
-          );
-
-          unsubscribeItems = onSnapshot(
-            cloudItemsColRef,
-            async (colSnap) => {
-              const cloudEntries = [];
-              const nextIds = new Set();
-
-              colSnap.forEach((docItem) => {
-                const data = docItem.data();
-                if (data && data.kind && data.item && data.item.id) {
-                  cloudEntries.push({ docId: docItem.id, kind: data.kind, item: data.item });
-                  nextIds.add(docItem.id);
-                }
-              });
-
-              if (!receivedInitialItems) {
-                receivedInitialItems = true;
-                const { byId } = mergeItemLists(
-                  cloudEntries.map((e) => ({ kind: e.kind, item: e.item })),
-                  localEntries
-                );
-
-                remoteItemsMap.clear();
-                byId.forEach((val, id) => {
-                  const docKey = `${val.kind}_${id}`;
-                  remoteItemsMap.set(docKey, val);
-                  nextIds.add(docKey);
-                });
-                knownCloudItemIds = nextIds;
-                rebuildStateFromCloud();
-
-                // Migrate any local-only items to Firestore without overwriting existing cloud items
-                const hasLocalOnlyOrNewer = localEntries.some((loc) => {
-                  const cloudMatch = cloudEntries.find((c) => c.item.id === loc.item.id);
-                  if (!cloudMatch) return true;
-                  const locTs = Number(loc.item.updatedAt ?? loc.item.createdAt ?? 0);
-                  const cloudTs = Number(cloudMatch.item.updatedAt ?? cloudMatch.item.createdAt ?? 0);
-                  return locTs > cloudTs;
-                });
-
-                if (hasLocalOnlyOrNewer && localEntries.length > 0) {
-                  await pushStateToCloud(false);
-                } else {
-                  hasCompletedInitialCloudSync = true;
-                  updateSyncStatusBadge("✅ Synced with Firestore", "success");
-                }
-                return;
-              }
-
-              // Subsequent real-time updates from other devices or this device
-              const nextMap = new Map();
-              cloudEntries.forEach((entry) => {
-                nextMap.set(`${entry.kind}_${entry.item.id}`, { kind: entry.kind, item: entry.item });
-              });
-
-              if (hasCompletedInitialCloudSync || nextMap.size > 0) {
-                remoteItemsMap = nextMap;
-                knownCloudItemIds = nextIds;
-                rebuildStateFromCloud();
-                updateSyncStatusBadge("✅ Synced with Firestore", "success");
-              }
-            },
-            () => {
-              updateSyncStatusBadge("⚠️ Firestore sync error", "error");
-            }
-          );
-        } catch {
-          updateSyncStatusBadge("⚠️ Firestore connection error", "error");
-        }
-      })();
-      return cloudInitPromise;
-    }
-
-    let state = loadState();
+    state = loadState();
     let activeView = "dramas"; // "dramas" | "anime" | "movies"
     let dramaLayoutMode = "grid"; // "grid" | "table"
     let animeLayoutMode = "grid"; // "grid" | "table"
@@ -3664,12 +3430,12 @@
       if (els.unlockForm) {
         els.unlockForm.addEventListener("submit", async (e) => {
           e.preventDefault();
-          const code = els.accessCodeInput ? els.accessCodeInput.value.trim() : "";
+          const code = els.accessCodeInput ? els.accessCodeInput.value.trim().toLowerCase() : "";
           if (code === ACCESS_CODE) {
             if (els.lockErrorMsg) els.lockErrorMsg.classList.add("hidden");
             setUnlockedState(true, Boolean(els.rememberMeCheckbox && els.rememberMeCheckbox.checked));
             switchView("dramas", "All");
-            await initCloudSync();
+            startCodeSyncPolling(code);
             showToast("Welcome to Watchfolio");
           } else if (els.lockErrorMsg) {
             els.lockErrorMsg.classList.remove("hidden");
@@ -3680,54 +3446,7 @@
       const syncNowBtn = document.getElementById("syncNowBtn");
       if (syncNowBtn) {
         syncNowBtn.addEventListener("click", async () => {
-          await initCloudSync();
-          await pushStateToCloud(true);
-        });
-      }
-
-      const openCloudSetupBtn = document.getElementById("openCloudSetupBtn");
-      const cloudSetupModal = document.getElementById("cloudSetupModal");
-      const closeCloudSetupBtn = document.getElementById("closeCloudSetupBtn");
-      const cancelCloudSetupBtn = document.getElementById("cancelCloudSetupBtn");
-      const clearCustomCloudConfigBtn = document.getElementById("clearCustomCloudConfigBtn");
-      const cloudSetupForm = document.getElementById("cloudSetupForm");
-      const customFirebaseConfigInput = document.getElementById("customFirebaseConfigInput");
-
-      if (openCloudSetupBtn && cloudSetupModal) {
-        openCloudSetupBtn.addEventListener("click", () => {
-          try {
-            const existing = localStorage.getItem(CUSTOM_CLOUD_CONFIG_KEY) || "";
-            if (customFirebaseConfigInput) customFirebaseConfigInput.value = existing;
-          } catch {}
-          if (els.sidebar && els.sidebar.classList.contains("open")) {
-            closeMobileDrawer();
-          }
-          cloudSetupModal.classList.remove("hidden");
-        });
-      }
-      if (closeCloudSetupBtn && cloudSetupModal) {
-        closeCloudSetupBtn.addEventListener("click", () => cloudSetupModal.classList.add("hidden"));
-      }
-      if (cancelCloudSetupBtn && cloudSetupModal) {
-        cancelCloudSetupBtn.addEventListener("click", () => cloudSetupModal.classList.add("hidden"));
-      }
-      if (cloudSetupModal) {
-        cloudSetupModal.addEventListener("click", (e) => {
-          if (e.target === cloudSetupModal) cloudSetupModal.classList.add("hidden");
-        });
-      }
-      if (clearCustomCloudConfigBtn && customFirebaseConfigInput) {
-        clearCustomCloudConfigBtn.addEventListener("click", async () => {
-          customFirebaseConfigInput.value = "";
-          await reconnectCloudSync("");
-          if (cloudSetupModal) cloudSetupModal.classList.add("hidden");
-        });
-      }
-      if (cloudSetupForm && customFirebaseConfigInput) {
-        cloudSetupForm.addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const ok = await reconnectCloudSync(customFirebaseConfigInput.value);
-          if (ok && cloudSetupModal) cloudSetupModal.classList.add("hidden");
+          await syncWithCodeCloud({ showMessage: true, forcePush: true });
         });
       }
 
@@ -3763,16 +3482,10 @@
           reader.onload = async () => {
             try {
               const imported = JSON.parse(String(reader.result || "{}"));
-              state = {
-                dramas: Array.isArray(imported.dramas) ? imported.dramas : [],
-                anime: Array.isArray(imported.anime) ? imported.anime : [],
-                movies: Array.isArray(imported.movies) ? imported.movies : [],
-                categories: Array.from(new Set([...DEFAULT_CATEGORIES, ...(Array.isArray(imported.categories) ? imported.categories : [])])),
-                genres: Array.from(new Set([...DEFAULT_GENRES, ...(Array.isArray(imported.genres) ? imported.genres : [])]))
-              };
+              state = normalizeImportedState(imported);
               saveState();
               renderAll();
-              await pushStateToCloud(false);
+              await syncWithCodeCloud({ showMessage: false, forcePush: true });
               showToast("Backup imported");
             } catch {
               showToast("Invalid backup JSON file");
@@ -4001,7 +3714,6 @@
         if (els.dramaModal && !els.dramaModal.classList.contains("hidden")) closeDramaModal();
         if (els.animeModal && !els.animeModal.classList.contains("hidden")) closeAnimeModal();
         if (els.movieModal && !els.movieModal.classList.contains("hidden")) closeMovieModal();
-        if (cloudSetupModal && !cloudSetupModal.classList.contains("hidden")) cloudSetupModal.classList.add("hidden");
         if (els.sidebar && els.sidebar.classList.contains("open")) closeMobileDrawer();
       });
     }
@@ -4019,11 +3731,10 @@
       if (isRemembered()) {
         setUnlockedState(true, true);
         switchView("dramas", "All");
+        startCodeSyncPolling(ACCESS_CODE);
       } else {
         setUnlockedState(false, false);
       }
-
-      initCloudSync();
     });
   </script>
 </body>
