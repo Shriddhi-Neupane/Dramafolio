@@ -1106,6 +1106,11 @@
           <button type="button" id="closeDrawerBtn" class="btn btn-ghost btn-sm">✕</button>
         </div>
 
+        <div class="mb-4 px-2.5 py-2 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] flex items-center justify-between gap-2">
+          <span id="cloudSyncStatusText" class="text-xs font-semibold text-[var(--text-secondary)]">☁️ Connecting sync...</span>
+          <button type="button" id="syncNowBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-xs">Sync</button>
+        </div>
+
         <div class="mb-5">
           <p class="px-2.5 mb-1.5 text-[0.7rem] font-bold uppercase tracking-widest text-[var(--text-muted)]">
             Library
@@ -1674,7 +1679,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { initializeFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const ACCESS_CODE = "hello";
     const STORAGE_KEY = "watchfolio_scrapbook_v2";
@@ -1688,9 +1693,13 @@
     let auth = null;
     let cloudUser = null;
     let cloudDocRef = null;
+    let cloudItemsColRef = null;
     let isApplyingCloudSnapshot = false;
     let cloudSaveTimer = null;
-    let hasSyncedOnce = false;
+    let cloudInitPromise = null;
+    let remoteItemsMap = new Map();
+    let remoteMeta = null;
+    let knownCloudItemIds = new Set();
 
     const DEFAULT_CATEGORIES = [
       "C-Drama",
@@ -1826,9 +1835,14 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (err) {
-        showToast("Storage limit reached — try a smaller photo.");
+        showToast("Local storage full — keeping data in cloud.");
       }
       scheduleCloudSync();
+    }
+
+    function updateSyncStatusBadge(text) {
+      const el = document.getElementById("cloudSyncStatusText");
+      if (el) el.textContent = text;
     }
 
     function getSharedCloudDocRef() {
@@ -1836,23 +1850,50 @@
       return doc(db, "artifacts", appId, "public", "data", "watchfolio_sync", SHARED_SYNC_DOC_ID);
     }
 
-    function applyCloudPayload(payload) {
-      if (!payload || typeof payload !== "object") return;
+    function getSharedCloudItemsColRef() {
+      if (!db || !cloudUser) return null;
+      return collection(db, "artifacts", appId, "public", "data", "watchfolio_items_hello");
+    }
+
+    function rebuildStateFromCloud() {
       isApplyingCloudSnapshot = true;
       try {
+        const dramas = [];
+        const anime = [];
+        const movies = [];
+
+        remoteItemsMap.forEach((entry) => {
+          if (!entry || !entry.item || !entry.item.id) return;
+          if (entry.kind === "drama") dramas.push(entry.item);
+          else if (entry.kind === "anime") anime.push(entry.item);
+          else if (entry.kind === "movie") movies.push(entry.item);
+        });
+
+        const orderIds = (list, orderArr) => {
+          if (!Array.isArray(orderArr) || orderArr.length === 0) return list;
+          const rank = new Map(orderArr.map((id, i) => [id, i]));
+          return [...list].sort((a, b) => {
+            const ra = rank.has(a.id) ? rank.get(a.id) : 999999;
+            const rb = rank.has(b.id) ? rank.get(b.id) : 999999;
+            return ra - rb;
+          });
+        };
+
         const mergedCats = Array.from(
-          new Set([...DEFAULT_CATEGORIES, ...(Array.isArray(payload.categories) ? payload.categories : [])])
+          new Set([...DEFAULT_CATEGORIES, ...(Array.isArray(remoteMeta?.categories) ? remoteMeta.categories : [])])
         );
         const mergedGenres = Array.from(
-          new Set([...DEFAULT_GENRES, ...(Array.isArray(payload.genres) ? payload.genres : [])])
+          new Set([...DEFAULT_GENRES, ...(Array.isArray(remoteMeta?.genres) ? remoteMeta.genres : [])])
         );
+
         state = {
-          dramas: Array.isArray(payload.dramas) ? payload.dramas : [],
-          anime: Array.isArray(payload.anime) ? payload.anime : [],
-          movies: Array.isArray(payload.movies) ? payload.movies : [],
+          dramas: orderIds(dramas, remoteMeta?.dramaOrder),
+          anime: orderIds(anime, remoteMeta?.animeOrder),
+          movies: orderIds(movies, remoteMeta?.movieOrder),
           categories: mergedCats,
           genres: mergedGenres
         };
+
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         } catch {}
@@ -1863,87 +1904,171 @@
     }
 
     async function pushStateToCloud(showMessage = false) {
-      if (!cloudDocRef || !cloudUser || isApplyingCloudSnapshot) return;
+      if (!cloudUser) {
+        await initCloudSync();
+      }
+      if (!cloudDocRef || !cloudItemsColRef || !cloudUser || isApplyingCloudSnapshot) return;
+
+      updateSyncStatusBadge("☁️ Syncing...");
       try {
-        await setDoc(
-          cloudDocRef,
-          {
-            dramas: state.dramas || [],
-            anime: state.anime || [],
-            movies: state.movies || [],
-            categories: state.categories || DEFAULT_CATEGORIES,
-            genres: state.genres || DEFAULT_GENRES,
-            updatedAt: Date.now()
-          },
-          { merge: true }
+        const currentIds = new Set();
+        const writes = [];
+
+        const enqueueItems = (kind, list) => {
+          (list || []).forEach((item) => {
+            if (!item || !item.id) return;
+            const docKey = `${kind}_${item.id}`;
+            currentIds.add(docKey);
+            const itemDocRef = doc(db, "artifacts", appId, "public", "data", "watchfolio_items_hello", docKey);
+            writes.push(
+              setDoc(itemDocRef, {
+                kind,
+                item,
+                updatedAt: Number(item.updatedAt) || Date.now()
+              })
+            );
+          });
+        };
+
+        enqueueItems("drama", state.dramas);
+        enqueueItems("anime", state.anime);
+        enqueueItems("movie", state.movies);
+
+        knownCloudItemIds.forEach((oldDocKey) => {
+          if (!currentIds.has(oldDocKey)) {
+            const delRef = doc(db, "artifacts", appId, "public", "data", "watchfolio_items_hello", oldDocKey);
+            writes.push(deleteDoc(delRef));
+          }
+        });
+
+        writes.push(
+          setDoc(
+            cloudDocRef,
+            {
+              categories: state.categories || DEFAULT_CATEGORIES,
+              genres: state.genres || DEFAULT_GENRES,
+              dramaOrder: (state.dramas || []).map((d) => d.id),
+              animeOrder: (state.anime || []).map((a) => a.id),
+              movieOrder: (state.movies || []).map((m) => m.id),
+              updatedAt: Date.now()
+            },
+            { merge: true }
+          )
         );
-        if (showMessage) showToast("Synced to cloud");
+
+        await Promise.all(writes);
+        knownCloudItemIds = currentIds;
+        updateSyncStatusBadge("☁️ Synced across devices");
+        if (showMessage) showToast("Synced across all devices");
       } catch (err) {
-        if (showMessage) showToast("Could not sync right now — check connection");
+        updateSyncStatusBadge("⚠️ Offline (local saved)");
+        if (showMessage) showToast("Sync delayed — check internet connection");
       }
     }
 
     function scheduleCloudSync() {
-      if (!cloudDocRef || !cloudUser || isApplyingCloudSnapshot) return;
+      if (isApplyingCloudSnapshot) return;
       if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
       cloudSaveTimer = setTimeout(() => {
         pushStateToCloud(false);
-      }, 450);
+      }, 350);
     }
 
     async function initCloudSync() {
-      try {
-        if (typeof __firebase_config === "undefined" || !__firebase_config) return;
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        // Force long-polling transport so restricted mobile/proxy connections don't stall on WebChannel streams
-        db = initializeFirestore(app, {
-          experimentalForceLongPolling: true,
-          useFetchStreams: false
-        });
-
-        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-
-        cloudUser = auth.currentUser;
-        if (!cloudUser) return;
-        cloudDocRef = getSharedCloudDocRef();
-        if (!cloudDocRef) return;
-
+      if (cloudInitPromise) return cloudInitPromise;
+      cloudInitPromise = (async () => {
         try {
-          const snap = await getDoc(cloudDocRef);
-          if (snap.exists() && snap.data()) {
-            applyCloudPayload(snap.data());
-          } else {
-            await pushStateToCloud(false);
+          if (typeof __firebase_config === "undefined" || !__firebase_config) {
+            updateSyncStatusBadge("💾 Local device mode");
+            return;
           }
-        } catch {
-          // If the initial server read times out offline, rely on cached/local data and live snapshot listener
-        }
+          const firebaseConfig = JSON.parse(__firebase_config);
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
 
-        onSnapshot(
-          cloudDocRef,
-          { includeMetadataChanges: false },
-          (docSnap) => {
-            if (!docSnap.exists()) return;
-            const remoteData = docSnap.data();
-            if (!remoteData) return;
-            applyCloudPayload(remoteData);
-            if (!hasSyncedOnce) {
-              hasSyncedOnce = true;
-            }
-          },
-          () => {
-            // Keep working seamlessly with local state when offline or unreachable
+          if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
           }
-        );
-      } catch {
-        // Fallback cleanly to local browser storage when cloud config is unavailable
-      }
+
+          cloudUser = auth.currentUser;
+          if (!cloudUser) return;
+          cloudDocRef = getSharedCloudDocRef();
+          cloudItemsColRef = getSharedCloudItemsColRef();
+          if (!cloudDocRef || !cloudItemsColRef) return;
+
+          // Migrate legacy single-document cloud data if present
+          try {
+            const legacySnap = await getDoc(cloudDocRef);
+            if (legacySnap.exists()) {
+              const legacyData = legacySnap.data();
+              remoteMeta = legacyData;
+              if (Array.isArray(legacyData.dramas) || Array.isArray(legacyData.anime) || Array.isArray(legacyData.movies)) {
+                (legacyData.dramas || []).forEach((item) => {
+                  if (item && item.id) remoteItemsMap.set(`drama_${item.id}`, { kind: "drama", item });
+                });
+                (legacyData.anime || []).forEach((item) => {
+                  if (item && item.id) remoteItemsMap.set(`anime_${item.id}`, { kind: "anime", item });
+                });
+                (legacyData.movies || []).forEach((item) => {
+                  if (item && item.id) remoteItemsMap.set(`movie_${item.id}`, { kind: "movie", item });
+                });
+              }
+            }
+          } catch {}
+
+          let receivedInitialItems = false;
+
+          onSnapshot(
+            cloudDocRef,
+            (metaSnap) => {
+              if (!metaSnap.exists()) return;
+              remoteMeta = metaSnap.data() || {};
+              if (receivedInitialItems) {
+                rebuildStateFromCloud();
+              }
+            },
+            () => {
+              updateSyncStatusBadge("⚠️ Offline (local saved)");
+            }
+          );
+
+          onSnapshot(
+            cloudItemsColRef,
+            (colSnap) => {
+              const nextMap = new Map();
+              const nextIds = new Set();
+              colSnap.forEach((docItem) => {
+                const data = docItem.data();
+                if (data && data.kind && data.item && data.item.id) {
+                  nextMap.set(docItem.id, data);
+                  nextIds.add(docItem.id);
+                }
+              });
+
+              if (nextMap.size > 0 || receivedInitialItems) {
+                remoteItemsMap = nextMap;
+                knownCloudItemIds = nextIds;
+                receivedInitialItems = true;
+                rebuildStateFromCloud();
+                updateSyncStatusBadge("☁️ Synced across devices");
+              } else {
+                // First-ever device setup: upload current local watchlist to cloud
+                receivedInitialItems = true;
+                pushStateToCloud(false);
+              }
+            },
+            () => {
+              updateSyncStatusBadge("⚠️ Offline (local saved)");
+            }
+          );
+        } catch {
+          updateSyncStatusBadge("⚠️ Offline (local saved)");
+        }
+      })();
+      return cloudInitPromise;
     }
 
     let state = loadState();
@@ -2150,7 +2275,7 @@
       return `<img src="${escapeHtml(primary)}" alt="${escapeHtml(altText)}"${clsAttr}${lazyAttr} referrerpolicy="no-referrer" data-fallback="${escapeHtml(fallback)}"${onErrAttr} />`;
     }
 
-    function compressUploadedImage(file, maxDim = 900, quality = 0.78) {
+    function compressUploadedImage(file, maxDim = 640, quality = 0.72) {
       return new Promise((resolve, reject) => {
         if (!file || !file.type.startsWith("image/")) {
           reject(new Error("Please choose a valid image file."));
@@ -3318,24 +3443,33 @@
         clearBtnEl.addEventListener("click", () => {
           inputEl.value = "";
           if (fileInputEl) fileInputEl.value = "";
-          if (statusEl) statusEl.textContent = "Cleared";
+          if (statusEl) statusEl.textContent = "";
         });
       }
     }
 
     function bindEvents() {
-      els.unlockForm.addEventListener("submit", (e) => {
+      els.unlockForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const code = els.accessCodeInput.value.trim();
         if (code === ACCESS_CODE) {
           els.lockErrorMsg.classList.add("hidden");
           setUnlockedState(true, Boolean(els.rememberMeCheckbox.checked));
           switchView("dramas", "All");
+          await initCloudSync();
           showToast("Welcome to Watchfolio");
         } else {
           els.lockErrorMsg.classList.remove("hidden");
         }
       });
+
+      const syncNowBtn = document.getElementById("syncNowBtn");
+      if (syncNowBtn) {
+        syncNowBtn.addEventListener("click", async () => {
+          await initCloudSync();
+          await pushStateToCloud(true);
+        });
+      }
 
       els.lockAppBtn.addEventListener("click", () => {
         setUnlockedState(false, false);
