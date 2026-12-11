@@ -485,6 +485,8 @@
     }
 
     .poster-frame img {
+      position: relative;
+      z-index: 2;
       width: 100%;
       height: auto;
       max-height: 360px;
@@ -1679,7 +1681,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { initializeFirestore, doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const ACCESS_CODE = "hello";
     const STORAGE_KEY = "watchfolio_scrapbook_v2";
@@ -1985,7 +1987,10 @@
           const firebaseConfig = JSON.parse(__firebase_config);
           const app = initializeApp(firebaseConfig);
           auth = getAuth(app);
-          db = getFirestore(app);
+          db = initializeFirestore(app, {
+            experimentalForceLongPolling: true,
+            useFetchStreams: false
+          });
 
           if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
             await signInWithCustomToken(auth, __initial_auth_token);
@@ -1999,7 +2004,6 @@
           cloudItemsColRef = getSharedCloudItemsColRef();
           if (!cloudDocRef || !cloudItemsColRef) return;
 
-          // Migrate legacy single-document cloud data if present
           try {
             const legacySnap = await getDoc(cloudDocRef);
             if (legacySnap.exists()) {
@@ -2025,7 +2029,34 @@
             cloudDocRef,
             (metaSnap) => {
               if (!metaSnap.exists()) return;
-              remoteMeta = metaSnap.data() || {};
+              const docData = metaSnap.data() || {};
+              remoteMeta = docData;
+
+              // If the sync document itself carries full arrays (e.g., direct cross-device doc sync), merge them cleanly
+              if (
+                Array.isArray(docData.dramas) ||
+                Array.isArray(docData.anime) ||
+                Array.isArray(docData.movies)
+              ) {
+                const docMap = new Map();
+                (docData.dramas || []).forEach((item) => {
+                  if (item && item.id) docMap.set(`drama_${item.id}`, { kind: "drama", item });
+                });
+                (docData.anime || []).forEach((item) => {
+                  if (item && item.id) docMap.set(`anime_${item.id}`, { kind: "anime", item });
+                });
+                (docData.movies || []).forEach((item) => {
+                  if (item && item.id) docMap.set(`movie_${item.id}`, { kind: "movie", item });
+                });
+                if (docMap.size > 0 || remoteItemsMap.size === 0) {
+                  remoteItemsMap = docMap;
+                  receivedInitialItems = true;
+                  rebuildStateFromCloud();
+                  updateSyncStatusBadge("☁️ Synced across devices");
+                  return;
+                }
+              }
+
               if (receivedInitialItems) {
                 rebuildStateFromCloud();
               }
@@ -2055,7 +2086,6 @@
                 rebuildStateFromCloud();
                 updateSyncStatusBadge("☁️ Synced across devices");
               } else {
-                // First-ever device setup: upload current local watchlist to cloud
                 receivedInitialItems = true;
                 pushStateToCloud(false);
               }
@@ -3512,7 +3542,6 @@
         showToast(`Added category "${name}"`);
       });
 
-      // Layout switchers for Dramas, Anime, and Movies
       document.querySelectorAll("[data-drama-layout]").forEach((btn) => {
         btn.addEventListener("click", () => {
           dramaLayoutMode = btn.dataset.dramaLayout === "table" ? "table" : "grid";
@@ -3537,7 +3566,6 @@
         });
       });
 
-      // Drama filters
       els.dramaStatusPills.querySelectorAll("[data-status]").forEach((pill) => {
         pill.addEventListener("click", () => {
           dramaFilters.status = pill.dataset.status;
@@ -3563,7 +3591,6 @@
         renderDramasGrid();
       });
 
-      // Anime filters
       els.animeStatusPills.querySelectorAll("[data-status]").forEach((pill) => {
         pill.addEventListener("click", () => {
           animeFilters.status = pill.dataset.status;
@@ -3584,7 +3611,6 @@
         renderAnimeGrid();
       });
 
-      // Movie filters
       els.movieSearchInput.addEventListener("input", (e) => {
         movieFilters.search = e.target.value;
         renderMoviesTable();
@@ -3598,12 +3624,10 @@
         renderMoviesTable();
       });
 
-      // Poster uploads
       wirePosterControls(els.dramaPosterInput, els.dramaPosterFileInput, els.dramaUploadPosterBtn, els.dramaClearPosterBtn, els.dramaPosterStatus);
       wirePosterControls(els.animePosterInput, els.animePosterFileInput, els.animeUploadPosterBtn, els.animeClearPosterBtn, els.animePosterStatus);
       wirePosterControls(els.moviePosterInput, els.moviePosterFileInput, els.movieUploadPosterBtn, els.movieClearPosterBtn, els.moviePosterStatus);
 
-      // Modals
       els.openAddDramaBtn.addEventListener("click", () => openDramaModal(null));
       els.emptyAddDramaBtn.addEventListener("click", () => openDramaModal(null));
       els.closeDramaModalBtn.addEventListener("click", closeDramaModal);
