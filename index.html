@@ -1108,24 +1108,16 @@
           <button type="button" id="closeDrawerBtn" class="btn btn-ghost btn-sm">✕</button>
         </div>
 
-        <div class="mb-4 px-2.5 py-2 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] flex items-center justify-between gap-2">
-          <span id="cloudSyncStatusText" class="text-xs font-semibold text-[var(--text-secondary)]">☁️ Connecting sync...</span>
-          <button type="button" id="syncNowBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-xs">Sync</button>
-        </div>
-
-        <div class="mb-5">
-          <p class="px-2.5 mb-1.5 text-[0.7rem] font-bold uppercase tracking-widest text-[var(--text-muted)]">
-            Library
-          </p>
-          <div class="space-y-1">
-            <button type="button" class="nav-item active" data-view="dramas">
-              <span>📺 Dramas</span>
         <div class="mb-4 px-2.5 py-2 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span id="cloudSyncStatusText" class="text-xs font-semibold text-[var(--text-secondary)]">☁️ Ready to sync</span>
+            <span id="cloudSyncStatusText" class="text-xs font-semibold text-[var(--text-secondary)]">💾 Local mode</span>
             <button type="button" id="syncNowBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-xs">Sync</button>
           </div>
-          <p id="cloudUserIdText" class="text-[11px] text-[var(--text-muted)] truncate">Code channel: hello</p>
+          <p id="cloudUserIdText" class="text-[11px] text-[var(--text-muted)] truncate">Local cache ready</p>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" id="openCloudSetupBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-[11px] flex-1">⚙️ Cloud</button>
+            <button type="button" id="copyBackupTextBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-[11px] flex-1">Copy JSON</button>
+          </div>
           <div class="flex items-center gap-1.5 flex-wrap">
             <button type="button" id="exportDataBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-[11px] flex-1">Export</button>
             <button type="button" id="importDataBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-[11px] flex-1">Import</button>
@@ -1682,7 +1674,7 @@
           <label for="movieNotesInput" class="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-1">
             Notes
           </label>
-          <textarea id="movieNotesInput" rows="2" class="textarea" placeholder="Thoughts, director, rewatch notes..."></textarea>
+          <textarea id="movieNotesInput" rows="2" class="textarea" placeholder="Director, cinematography, thoughts..."></textarea>
         </div>
 
         <label class="flex items-center gap-2 text-sm font-medium cursor-pointer select-none">
@@ -1698,15 +1690,15 @@
     </div>
   </div>
 
-  <!-- CLOUD SETUP MODAL -->
+  <!-- CLOUD SETUP & BACKUP MODAL -->
   <div id="cloudSetupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cloudSetupModalTitle">
     <div class="modal-panel">
       <div class="flex items-center justify-between mb-3">
-        <h3 id="cloudSetupModalTitle" class="font-display text-2xl font-bold">Cloud Sync Setup</h3>
+        <h3 id="cloudSetupModalTitle" class="font-display text-2xl font-bold">Cloud Sync &amp; Backup JSON</h3>
         <button type="button" id="closeCloudSetupBtn" class="btn btn-ghost btn-sm">✕</button>
       </div>
       <p class="text-xs text-[var(--text-secondary)] mb-3">
-        Paste your Firebase Web App config JSON below to sync your Watchfolio library across your phone, laptop, and other devices.
+        Configure Firebase Web App JSON to enable Firestore (`setDoc`, `getDoc`, `onSnapshot`) sync across devices, or paste backup JSON below to restore manually.
       </p>
       <form id="cloudSetupForm" class="space-y-3">
         <div>
@@ -1715,13 +1707,28 @@
           </label>
           <textarea
             id="customFirebaseConfigInput"
-            rows="6"
+            rows="5"
             class="textarea font-mono text-xs"
             placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'
           ></textarea>
         </div>
+        <div>
+          <label for="manualBackupJsonInput" class="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+            Manual Backup JSON (Copy or Paste)
+          </label>
+          <textarea
+            id="manualBackupJsonInput"
+            rows="4"
+            class="textarea font-mono text-xs"
+            placeholder="Click Copy JSON or paste exported Watchfolio JSON here..."
+          ></textarea>
+          <div class="flex items-center gap-2 mt-1.5 flex-wrap">
+            <button type="button" id="modalCopyJsonBtn" class="btn btn-secondary btn-sm">Copy Backup JSON</button>
+            <button type="button" id="modalApplyBackupJsonBtn" class="btn btn-ghost btn-sm">Load Pasted JSON</button>
+          </div>
+        </div>
         <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
-          <button type="button" id="clearCustomCloudConfigBtn" class="btn btn-danger-soft btn-sm">Clear Config</button>
+          <button type="button" id="clearCustomCloudConfigBtn" class="btn btn-danger-soft btn-sm">Clear Firebase</button>
           <div class="flex items-center gap-2">
             <button type="button" id="cancelCloudSetupBtn" class="btn btn-ghost btn-sm">Cancel</button>
             <button type="submit" class="btn btn-primary btn-sm">Save &amp; Connect</button>
@@ -1734,19 +1741,18 @@
   <!-- TOAST CONTAINER -->
   <div id="toastContainer" aria-live="polite"></div>
 
-  <script>
+  <script type="module">
+    import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
     const ACCESS_CODE = "hello";
     const STORAGE_KEY = "watchfolio_state_v1";
     const THEME_KEY = "watchfolio_theme_v1";
     const REMEMBER_KEY = "watchfolio_remember_v1";
     const SESSION_KEY = "watchfolio_session_unlocked_v1";
-    const ACTIVE_CODE_KEY = "watchfolio_active_code_v1";
-
-    // Code-keyed shared cloud storage endpoints (no Firebase SDK required)
-    const CLOUD_NAMESPACES = [
-      "https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/",
-      "https://kvdb.io/watchfolio_code_sync_v1/"
-    ];
+    const CUSTOM_FIREBASE_CONFIG_KEY = "watchfolio_custom_firebase_config_v1";
+    const CUSTOM_FIREBASE_CONFIG = null;
 
     const DEFAULT_CATEGORIES = ["K-Drama", "C-Drama", "J-Drama", "Thai Drama", "Anime", "Movie"];
     const DEFAULT_GENRES = [
@@ -1761,20 +1767,6 @@
       "Historical",
       "Sci-Fi"
     ];
-
-    let activeAccessCode = ACCESS_CODE;
-    let cloudSaveTimer = null;
-    let cloudPollTimer = null;
-    let isSyncingNow = false;
-    let hasLoadedRemoteForCode = false;
-    let state = {
-      dramas: [],
-      anime: [],
-      movies: [],
-      categories: [...DEFAULT_CATEGORIES],
-      genres: [...DEFAULT_GENRES],
-      updatedAt: 0
-    };
 
     const DEFAULT_STATE = {
       dramas: [
@@ -1828,6 +1820,14 @@
       updatedAt: 1730000003000
     };
 
+    let activeAccessCode = ACCESS_CODE;
+    let cloudSaveTimer = null;
+    let isSyncingNow = false;
+    let firestoreDb = null;
+    let firestoreAuth = null;
+    let firestoreUser = null;
+    let unsubscribeSnapshot = null;
+
     function cloneDefaultState() {
       return JSON.parse(JSON.stringify(DEFAULT_STATE));
     }
@@ -1860,184 +1860,7 @@
       }
     }
 
-    function saveState() {
-      state.updatedAt = Date.now();
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch {}
-      scheduleCloudSync();
-    }
-
-    function getChannelKeyForCode(code) {
-      const clean = String(code || ACCESS_CODE).trim().toLowerCase();
-      return `watchfolio_shared_${encodeURIComponent(clean)}_v1`;
-    }
-
-    function updateSyncStatusBadge(text, stateKind = "loading") {
-      const el = document.getElementById("cloudSyncStatusText");
-      const codeEl = document.getElementById("cloudUserIdText");
-      if (el) {
-        el.textContent = text;
-        el.classList.remove(
-          "text-emerald-700",
-          "dark:text-emerald-300",
-          "text-red-600",
-          "dark:text-red-400",
-          "text-[var(--text-secondary)]"
-        );
-        if (stateKind === "success") {
-          el.classList.add("text-emerald-700", "dark:text-emerald-300");
-        } else if (stateKind === "error") {
-          el.classList.add("text-red-600", "dark:text-red-400");
-        } else {
-          el.classList.add("text-[var(--text-secondary)]");
-        }
-      }
-      if (codeEl) {
-        codeEl.textContent = `Code channel: ${activeAccessCode}`;
-      }
-    }
-
-    // Read shared state for the active access code from cloud key-value endpoint
-    async function fetchRemoteStateForCode(code) {
-      const key = getChannelKeyForCode(code);
-
-      // 1) Try keyvalue.immanuel.co
-      try {
-        const res = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${key}`, {
-          method: "GET",
-          cache: "no-store"
-        });
-        if (res.ok) {
-          const text = await res.text();
-          if (text && text !== "null" && text !== '""') {
-            const unquoted = text.startsWith('"') && text.endsWith('"') ? JSON.parse(text) : text;
-            const parsed = typeof unquoted === "string" ? JSON.parse(unquoted) : unquoted;
-            if (parsed && typeof parsed === "object") {
-              return normalizeImportedState(parsed);
-            }
-          }
-        }
-      } catch {}
-
-      // 2) Fallback to kvdb.io bucket keyed by access code
-      try {
-        const res = await fetch(`https://kvdb.io/watchfolio_code_sync_v1/${key}`, {
-          method: "GET",
-          cache: "no-store"
-        });
-        if (res.ok) {
-          const text = await res.text();
-          if (text) {
-            const parsed = JSON.parse(text);
-            if (parsed && typeof parsed === "object") {
-              return normalizeImportedState(parsed);
-            }
-          }
-        }
-      } catch {}
-
-      return null;
-    }
-
-    // Write shared state for the active access code to cloud key-value endpoint
-    async function writeRemoteStateForCode(code, dataObj) {
-      const key = getChannelKeyForCode(code);
-      const payloadStr = JSON.stringify(dataObj);
-      let wroteAny = false;
-
-      try {
-        const res = await fetch(
-          `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${key}/${encodeURIComponent(payloadStr)}`,
-          {
-            method: "POST"
-          }
-        );
-        if (res.ok) wroteAny = true;
-      } catch {}
-
-      try {
-        const res = await fetch(`https://kvdb.io/watchfolio_code_sync_v1/${key}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: payloadStr
-        });
-        if (res.ok) wroteAny = true;
-      } catch {}
-
-      return wroteAny;
-    }
-
-    async function syncWithCodeCloud(options = {}) {
-      const { showMessage = false, forcePush = false } = options;
-      if (isSyncingNow) return;
-      isSyncingNow = true;
-      updateSyncStatusBadge("⏳ Syncing code data...", "loading");
-
-      try {
-        const remote = await fetchRemoteStateForCode(activeAccessCode);
-        const localTs = Number(state.updatedAt) || 0;
-        const remoteTs = remote ? Number(remote.updatedAt) || 0 : 0;
-
-        if (remote && (!hasLoadedRemoteForCode || (remoteTs > localTs && !forcePush))) {
-          state = normalizeImportedState(remote);
-          hasLoadedRemoteForCode = true;
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-          } catch {}
-          renderAll();
-          updateSyncStatusBadge("✅ Synced across devices", "success");
-          if (showMessage) showToast(`Synced data for code "${activeAccessCode}"`);
-          return;
-        }
-
-        const pushed = await writeRemoteStateForCode(activeAccessCode, state);
-        hasLoadedRemoteForCode = true;
-        if (pushed) {
-          updateSyncStatusBadge("✅ Synced across devices", "success");
-          if (showMessage) showToast(`Saved & synced for code "${activeAccessCode}"`);
-        } else {
-          updateSyncStatusBadge("⚠️ Offline / Retrying sync", "error");
-          if (showMessage) showToast("Saved locally; will retry cloud sync");
-        }
-      } catch {
-        updateSyncStatusBadge("⚠️ Sync retry pending", "error");
-        if (showMessage) showToast("Could not reach sync server right now");
-      } finally {
-        isSyncingNow = false;
-      }
-    }
-
-    function scheduleCloudSync() {
-      if (cloudSaveTimer) {
-        clearTimeout(cloudSaveTimer);
-      }
-      cloudSaveTimer = setTimeout(() => {
-        syncWithCodeCloud({ showMessage: false, forcePush: true });
-      }, 650);
-    }
-
-    function startCodeSyncPolling(code) {
-      activeAccessCode = String(code || ACCESS_CODE).trim().toLowerCase() || ACCESS_CODE;
-      hasLoadedRemoteForCode = false;
-      try {
-        localStorage.setItem(ACTIVE_CODE_KEY, activeAccessCode);
-      } catch {}
-
-      if (cloudPollTimer) {
-        clearInterval(cloudPollTimer);
-      }
-
-      syncWithCodeCloud({ showMessage: false, forcePush: false });
-
-      cloudPollTimer = setInterval(() => {
-        if (!document.hidden && !isSyncingNow) {
-          syncWithCodeCloud({ showMessage: false, forcePush: false });
-        }
-      }, 15000);
-    }
-
-    state = loadState();
+    let state = loadState();
     let activeView = "dramas"; // "dramas" | "anime" | "movies"
     let dramaLayoutMode = "grid"; // "grid" | "table"
     let animeLayoutMode = "grid"; // "grid" | "table"
@@ -2189,6 +2012,300 @@
       toastContainer: document.getElementById("toastContainer")
     };
 
+    function showToast(message) {
+      if (!els.toastContainer) return;
+      const div = document.createElement("div");
+      div.className = "toast-item";
+      div.textContent = message;
+      els.toastContainer.appendChild(div);
+      setTimeout(() => {
+        div.remove();
+      }, 2400);
+    }
+
+    function resolveFirebaseConfig() {
+      try {
+        const saved = localStorage.getItem(CUSTOM_FIREBASE_CONFIG_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === "object" && parsed.apiKey && parsed.projectId) {
+            return parsed;
+          }
+        }
+      } catch {}
+
+      if (CUSTOM_FIREBASE_CONFIG && typeof CUSTOM_FIREBASE_CONFIG === "object" && CUSTOM_FIREBASE_CONFIG.apiKey) {
+        return CUSTOM_FIREBASE_CONFIG;
+      }
+
+      if (typeof __firebase_config !== "undefined" && __firebase_config) {
+        try {
+          const parsed = typeof __firebase_config === "string" ? JSON.parse(__firebase_config) : __firebase_config;
+          if (parsed && typeof parsed === "object" && parsed.apiKey && parsed.projectId) {
+            return parsed;
+          }
+        } catch {}
+      }
+
+      return null;
+    }
+
+    function getFirestoreDocRef(code) {
+      if (!firestoreDb || !firestoreUser) return null;
+      const appId = typeof __app_id !== "undefined" && __app_id ? String(__app_id) : "watchfolio_app";
+      const safeCode = String(code || activeAccessCode || ACCESS_CODE).trim().toLowerCase();
+      return doc(firestoreDb, "artifacts", appId, "users", firestoreUser.uid, "watchfolio_libraries", `code_${safeCode}`);
+    }
+
+    function updateSyncStatusBadge(text, stateKind = "loading") {
+      const el = document.getElementById("cloudSyncStatusText");
+      const codeEl = document.getElementById("cloudUserIdText");
+      if (el) {
+        el.textContent = text;
+        el.classList.remove(
+          "text-emerald-700",
+          "dark:text-emerald-300",
+          "text-red-600",
+          "dark:text-red-400",
+          "text-[var(--text-secondary)]"
+        );
+        if (stateKind === "success") {
+          el.classList.add("text-emerald-700", "dark:text-emerald-300");
+        } else if (stateKind === "error") {
+          el.classList.add("text-red-600", "dark:text-red-400");
+        } else {
+          el.classList.add("text-[var(--text-secondary)]");
+        }
+      }
+      if (codeEl) {
+        if (firestoreUser) {
+          codeEl.textContent = `Firestore • ${firestoreUser.uid.slice(0, 8)} (${activeAccessCode})`;
+        } else {
+          codeEl.textContent = `Local mode • Code: ${activeAccessCode}`;
+        }
+      }
+    }
+
+    async function connectFirestoreAndListen(code = activeAccessCode) {
+      activeAccessCode = String(code || ACCESS_CODE).trim().toLowerCase() || ACCESS_CODE;
+      const cfg = resolveFirebaseConfig();
+
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+
+      if (!cfg) {
+        firestoreDb = null;
+        firestoreAuth = null;
+        firestoreUser = null;
+        updateSyncStatusBadge("💾 Local mode", "loading");
+        return;
+      }
+
+      updateSyncStatusBadge("⏳ Connecting Firestore...", "loading");
+
+      try {
+        const appInstance = getApps().length ? getApp() : initializeApp(cfg);
+        firestoreAuth = getAuth(appInstance);
+        firestoreDb = getFirestore(appInstance);
+
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          const cred = await signInWithCustomToken(firestoreAuth, __initial_auth_token);
+          firestoreUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(firestoreAuth);
+          firestoreUser = cred.user;
+        }
+
+        const docRef = getFirestoreDocRef(activeAccessCode);
+        if (!docRef) {
+          updateSyncStatusBadge("⚠️ Firestore unavailable", "error");
+          return;
+        }
+
+        const snap = await getDoc(docRef);
+        const localTs = Number(state.updatedAt) || 0;
+        if (snap.exists()) {
+          const raw = snap.data();
+          const remoteData = raw && raw.payload ? raw.payload : raw;
+          const normalizedRemote = normalizeImportedState(remoteData);
+          const remoteTs = Number(normalizedRemote.updatedAt) || 0;
+          if (remoteTs > localTs) {
+            state = normalizedRemote;
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch {}
+            renderAll();
+          } else if (localTs > remoteTs) {
+            await setDoc(docRef, {
+              payload: state,
+              updatedAt: state.updatedAt,
+              accessCode: activeAccessCode
+            });
+          }
+        } else {
+          await setDoc(docRef, {
+            payload: state,
+            updatedAt: state.updatedAt || Date.now(),
+            accessCode: activeAccessCode
+          });
+        }
+
+        unsubscribeSnapshot = onSnapshot(
+          docRef,
+          (snapshot) => {
+            if (!snapshot.exists() || snapshot.metadata.hasPendingWrites) return;
+            const raw = snapshot.data();
+            const remotePayload = raw && raw.payload ? raw.payload : raw;
+            const normalized = normalizeImportedState(remotePayload);
+            const remoteTs = Number(normalized.updatedAt) || 0;
+            const localTs = Number(state.updatedAt) || 0;
+            if (remoteTs > localTs) {
+              state = normalized;
+              try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              } catch {}
+              renderAll();
+            }
+            updateSyncStatusBadge("☁️ Firestore synced", "success");
+          },
+          () => {
+            updateSyncStatusBadge("⚠️ Firestore listener error", "error");
+          }
+        );
+
+        updateSyncStatusBadge("☁️ Firestore synced", "success");
+      } catch {
+        firestoreDb = null;
+        firestoreUser = null;
+        updateSyncStatusBadge("⚠️ Cloud auth failed (Local saved)", "error");
+      }
+    }
+
+    async function syncWithCodeCloud(options = {}) {
+      const { showMessage = false } = options;
+      if (isSyncingNow) return;
+      isSyncingNow = true;
+
+      try {
+        const docRef = getFirestoreDocRef(activeAccessCode);
+        if (!docRef) {
+          await connectFirestoreAndListen(activeAccessCode);
+        }
+        const activeRef = getFirestoreDocRef(activeAccessCode);
+        if (!activeRef) {
+          updateSyncStatusBadge("💾 Local mode", "loading");
+          if (showMessage) showToast("Saved locally in browser storage");
+          return;
+        }
+
+        updateSyncStatusBadge("⏳ Syncing...", "loading");
+        const snap = await getDoc(activeRef);
+        const localTs = Number(state.updatedAt) || 0;
+
+        if (snap.exists()) {
+          const raw = snap.data();
+          const remotePayload = raw && raw.payload ? raw.payload : raw;
+          const normalizedRemote = normalizeImportedState(remotePayload);
+          const remoteTs = Number(normalizedRemote.updatedAt) || 0;
+          if (remoteTs > localTs) {
+            state = normalizedRemote;
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch {}
+            renderAll();
+          }
+        }
+
+        await setDoc(activeRef, {
+          payload: state,
+          updatedAt: state.updatedAt || Date.now(),
+          accessCode: activeAccessCode
+        });
+
+        updateSyncStatusBadge("☁️ Firestore synced", "success");
+        if (showMessage) showToast("Synced with Firestore");
+      } catch {
+        updateSyncStatusBadge("⚠️ Sync error (Local saved)", "error");
+        if (showMessage) showToast("Could not sync with Firestore");
+      } finally {
+        isSyncingNow = false;
+      }
+    }
+
+    function scheduleCloudSync() {
+      if (cloudSaveTimer) {
+        clearTimeout(cloudSaveTimer);
+      }
+      cloudSaveTimer = setTimeout(() => {
+        syncWithCodeCloud({ showMessage: false });
+      }, 450);
+    }
+
+    function startCodeSyncPolling(code) {
+      connectFirestoreAndListen(code);
+    }
+
+    function saveState() {
+      state.updatedAt = Date.now();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {}
+      scheduleCloudSync();
+    }
+
+    function copyBackupJsonText() {
+      const jsonText = JSON.stringify(state, null, 2);
+      const manualBox = document.getElementById("manualBackupJsonInput");
+      if (manualBox) manualBox.value = jsonText;
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(jsonText).then(
+          () => showToast("Backup JSON copied to clipboard"),
+          () => fallbackCopyText(jsonText)
+        );
+      } else {
+        fallbackCopyText(jsonText);
+      }
+    }
+
+    function fallbackCopyText(text) {
+      try {
+        const temp = document.createElement("textarea");
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        temp.remove();
+        showToast("Backup JSON copied");
+      } catch {
+        showToast("Backup JSON ready in box");
+      }
+    }
+
+    function openCloudSetupModal() {
+      const modal = document.getElementById("cloudSetupModal");
+      const cfgInput = document.getElementById("customFirebaseConfigInput");
+      const backupInput = document.getElementById("manualBackupJsonInput");
+      if (cfgInput) {
+        try {
+          cfgInput.value = localStorage.getItem(CUSTOM_FIREBASE_CONFIG_KEY) || "";
+        } catch {
+          cfgInput.value = "";
+        }
+      }
+      if (backupInput) {
+        backupInput.value = JSON.stringify(state, null, 2);
+      }
+      if (modal) modal.classList.remove("hidden");
+    }
+
+    function closeCloudSetupModal() {
+      const modal = document.getElementById("cloudSetupModal");
+      if (modal) modal.classList.add("hidden");
+    }
+
     function escapeHtml(str) {
       return String(str ?? "")
         .replace(/&/g, "&amp;")
@@ -2287,14 +2404,31 @@
       });
     }
 
-    function showToast(message) {
-      const div = document.createElement("div");
-      div.className = "toast-item";
-      div.textContent = message;
-      els.toastContainer.appendChild(div);
-      setTimeout(() => {
-        div.remove();
-      }, 2400);
+    function wirePosterControls(urlInputEl, fileInputEl, uploadBtnEl, clearBtnEl, statusEl) {
+      if (uploadBtnEl && fileInputEl) {
+        uploadBtnEl.addEventListener("click", () => fileInputEl.click());
+        fileInputEl.addEventListener("change", async (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          if (statusEl) statusEl.textContent = "Processing photo...";
+          try {
+            const dataUrl = await compressUploadedImage(file);
+            if (urlInputEl) urlInputEl.value = dataUrl;
+            if (statusEl) statusEl.textContent = "Photo ready";
+          } catch (err) {
+            if (statusEl) statusEl.textContent = "";
+            showToast(err && err.message ? err.message : "Could not load photo");
+          }
+          fileInputEl.value = "";
+        });
+      }
+
+      if (clearBtnEl && urlInputEl) {
+        clearBtnEl.addEventListener("click", () => {
+          urlInputEl.value = "";
+          if (statusEl) statusEl.textContent = "Cleared";
+        });
+      }
     }
 
     /* Theme */
@@ -2337,38 +2471,38 @@
         }
       } catch {}
 
-      els.lockScreen.classList.toggle("hidden", unlocked);
-      els.appShell.classList.toggle("hidden", !unlocked);
+      if (els.lockScreen) els.lockScreen.classList.toggle("hidden", unlocked);
+      if (els.appShell) els.appShell.classList.toggle("hidden", !unlocked);
       if (unlocked) {
         renderAll();
       } else {
-        els.accessCodeInput.value = "";
-        els.lockErrorMsg.classList.add("hidden");
+        if (els.accessCodeInput) els.accessCodeInput.value = "";
+        if (els.lockErrorMsg) els.lockErrorMsg.classList.add("hidden");
         closeMobileDrawer();
       }
     }
 
     /* Navigation & Drawer */
     function openMobileDrawer() {
-      els.sidebar.classList.add("open");
-      els.drawerBackdrop.classList.remove("hidden");
+      if (els.sidebar) els.sidebar.classList.add("open");
+      if (els.drawerBackdrop) els.drawerBackdrop.classList.remove("hidden");
     }
 
     function closeMobileDrawer() {
-      els.sidebar.classList.remove("open");
-      els.drawerBackdrop.classList.add("hidden");
+      if (els.sidebar) els.sidebar.classList.remove("open");
+      if (els.drawerBackdrop) els.drawerBackdrop.classList.add("hidden");
     }
 
     function switchView(viewName, categoryFilter = null) {
       activeView = viewName;
       if (categoryFilter !== null) {
         dramaFilters.category = categoryFilter;
-        els.dramaCategorySelect.value = categoryFilter;
+        if (els.dramaCategorySelect) els.dramaCategorySelect.value = categoryFilter;
       }
 
-      els.viewDramas.classList.toggle("hidden", viewName !== "dramas");
-      els.viewAnime.classList.toggle("hidden", viewName !== "anime");
-      els.viewMovies.classList.toggle("hidden", viewName !== "movies");
+      if (els.viewDramas) els.viewDramas.classList.toggle("hidden", viewName !== "dramas");
+      if (els.viewAnime) els.viewAnime.classList.toggle("hidden", viewName !== "anime");
+      if (els.viewMovies) els.viewMovies.classList.toggle("hidden", viewName !== "movies");
 
       document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
         const isCurrent = btn.dataset.view === viewName && (viewName !== "dramas" || dramaFilters.category === "All");
@@ -2384,7 +2518,9 @@
       });
 
       if (viewName === "dramas") {
-        els.dramasHeading.textContent = dramaFilters.category === "All" ? "Dramas" : dramaFilters.category;
+        if (els.dramasHeading) {
+          els.dramasHeading.textContent = dramaFilters.category === "All" ? "Dramas" : dramaFilters.category;
+        }
         renderDramasGrid();
       } else if (viewName === "anime") {
         renderAnimeGrid();
@@ -2439,15 +2575,21 @@
       const prevDramaGenre = dramaFilters.genre;
       const prevAnimeGenre = animeFilters.genre;
 
-      els.dramaGenreSelect.innerHTML =
-        `<option value="All">All Genres</option>` +
-        allGenres.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
-      els.dramaGenreSelect.value = allGenres.includes(prevDramaGenre) || prevDramaGenre === "All" ? prevDramaGenre : "All";
+      if (els.dramaGenreSelect) {
+        els.dramaGenreSelect.innerHTML =
+          `<option value="All">All Genres</option>` +
+          allGenres.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
+        els.dramaGenreSelect.value =
+          allGenres.includes(prevDramaGenre) || prevDramaGenre === "All" ? prevDramaGenre : "All";
+      }
 
-      els.animeGenreSelect.innerHTML =
-        `<option value="All">All Genres</option>` +
-        allGenres.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
-      els.animeGenreSelect.value = allGenres.includes(prevAnimeGenre) || prevAnimeGenre === "All" ? prevAnimeGenre : "All";
+      if (els.animeGenreSelect) {
+        els.animeGenreSelect.innerHTML =
+          `<option value="All">All Genres</option>` +
+          allGenres.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
+        els.animeGenreSelect.value =
+          allGenres.includes(prevAnimeGenre) || prevAnimeGenre === "All" ? prevAnimeGenre : "All";
+      }
     }
 
     function togglePinItem(kind, id) {
@@ -2517,13 +2659,17 @@
       };
 
       const pinnedEntries = combined.filter((x) => x.item.pinned);
-      els.pinnedTaskbarList.innerHTML = pinnedEntries.length
-        ? pinnedEntries.map(renderEntry).join("")
-        : `<p class="px-2.5 text-xs text-[var(--text-muted)]">No pinned items yet.</p>`;
+      if (els.pinnedTaskbarList) {
+        els.pinnedTaskbarList.innerHTML = pinnedEntries.length
+          ? pinnedEntries.map(renderEntry).join("")
+          : `<p class="px-2.5 text-xs text-[var(--text-muted)]">No pinned items yet.</p>`;
+      }
 
-      els.allTaskbarList.innerHTML = combined.length
-        ? combined.slice(0, 12).map(renderEntry).join("")
-        : `<p class="px-2.5 text-xs text-[var(--text-muted)]">No entries yet.</p>`;
+      if (els.allTaskbarList) {
+        els.allTaskbarList.innerHTML = combined.length
+          ? combined.slice(0, 12).map(renderEntry).join("")
+          : `<p class="px-2.5 text-xs text-[var(--text-muted)]">No entries yet.</p>`;
+      }
 
       document.querySelectorAll("[data-taskbar-open]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -2540,7 +2686,7 @@
       });
     }
 
-    /* Dramas Filtering & Rendering */
+    /* Sorting & Manual Move */
     function compareSortOrders(a, b, sortMode, allList) {
       const idxA = (allList || []).findIndex((x) => x.id === a.id);
       const idxB = (allList || []).findIndex((x) => x.id === b.id);
@@ -2580,16 +2726,17 @@
       if (kind === "drama") dramaFilters.sort = "manual";
       if (kind === "anime") animeFilters.sort = "manual";
       if (kind === "movie") movieFilters.sort = "manual";
-      els.dramaSortSelect.value = dramaFilters.sort;
-      els.animeSortSelect.value = animeFilters.sort;
-      els.movieSortSelect.value = movieFilters.sort;
+      if (els.dramaSortSelect) els.dramaSortSelect.value = dramaFilters.sort;
+      if (els.animeSortSelect) els.animeSortSelect.value = animeFilters.sort;
+      if (els.movieSortSelect) els.movieSortSelect.value = movieFilters.sort;
       saveState();
       renderAll();
     }
 
+    /* Dramas Filtering & Rendering */
     function getFilteredSortedDramas() {
       const q = dramaFilters.search.trim().toLowerCase();
-      let list = (state.dramas || []).filter((d) => {
+      const list = (state.dramas || []).filter((d) => {
         if (dramaFilters.status !== "All" && d.status !== dramaFilters.status) return false;
         if (dramaFilters.category !== "All" && d.category !== dramaFilters.category) return false;
         if (dramaFilters.genre !== "All" && !(d.genres || []).includes(dramaFilters.genre)) return false;
@@ -2609,6 +2756,8 @@
       if (els.navDramasCount) {
         els.navDramasCount.textContent = String((state.dramas || []).length);
       }
+
+      if (!els.dramasGrid || !els.dramasEmptyState) return;
 
       if (items.length === 0) {
         els.dramasGrid.innerHTML = "";
@@ -2787,7 +2936,7 @@
     /* Movies Filtering & Rendering */
     function getFilteredSortedMovies() {
       const q = movieFilters.search.trim().toLowerCase();
-      let list = (state.movies || []).filter((m) => {
+      const list = (state.movies || []).filter((m) => {
         if (movieFilters.status !== "All" && m.status !== movieFilters.status) return false;
         if (q) {
           const hay = `${m.title || ""} ${m.notes || ""} ${m.year || ""} ${(m.genres || []).join(" ")}`.toLowerCase();
@@ -2810,6 +2959,8 @@
         els.navMoviesCount.textContent = String((state.movies || []).length);
       }
 
+      if (!els.moviesTableBody || !els.moviesEmptyState) return;
+
       if (items.length === 0) {
         els.moviesTableBody.innerHTML = "";
         if (els.moviesGrid) els.moviesGrid.innerHTML = "";
@@ -2823,7 +2974,9 @@
       if (els.moviesGrid) {
         els.moviesGrid.classList.toggle("hidden", !useCards);
       }
-      els.moviesTableWrap.classList.toggle("hidden", useCards);
+      if (els.moviesTableWrap) {
+        els.moviesTableWrap.classList.toggle("hidden", useCards);
+      }
 
       if (useCards && els.moviesGrid) {
         els.moviesGrid.innerHTML = items
@@ -2933,7 +3086,7 @@
     /* Anime Filtering & Rendering */
     function getFilteredSortedAnime() {
       const q = animeFilters.search.trim().toLowerCase();
-      let list = (state.anime || []).filter((a) => {
+      const list = (state.anime || []).filter((a) => {
         if (animeFilters.status !== "All" && a.status !== animeFilters.status) return false;
         if (animeFilters.genre !== "All" && !(a.genres || []).includes(animeFilters.genre)) return false;
         if (q) {
@@ -2952,6 +3105,8 @@
       if (els.navAnimeCount) {
         els.navAnimeCount.textContent = String((state.anime || []).length);
       }
+
+      if (!els.animeGrid || !els.animeEmptyState) return;
 
       if (items.length === 0) {
         els.animeGrid.innerHTML = "";
@@ -3114,6 +3269,7 @@
 
     /* Genre Chips Builder */
     function renderGenreChips(containerEl, selectedSet) {
+      if (!containerEl) return;
       const allGenres = state.genres || DEFAULT_GENRES;
       containerEl.innerHTML = allGenres
         .map((g) => {
@@ -3138,52 +3294,57 @@
 
     /* Drama Modal */
     function openDramaModal(drama = null) {
+      if (!els.dramaModal) return;
       renderCategoryControls();
       if (els.dramaPosterStatus) els.dramaPosterStatus.textContent = "";
       if (els.dramaPosterFileInput) els.dramaPosterFileInput.value = "";
       if (drama) {
-        els.dramaModalTitle.textContent = "Edit Drama";
-        els.dramaEditId.value = drama.id;
-        els.dramaTitleInput.value = drama.title || "";
-        els.dramaCategoryInput.value = drama.category || (state.categories && state.categories[0]) || "K-Drama";
-        els.dramaStatusInput.value = drama.status || "Watching";
-        els.dramaEpWatchedInput.value = Number(drama.episodesWatched) || 0;
-        els.dramaEpTotalInput.value = Number(drama.totalEpisodes) || 16;
-        els.dramaRatingInput.value = drama.rating ?? "";
-        els.dramaPosterInput.value = drama.poster || "";
-        els.dramaNotesInput.value = drama.notes || "";
-        els.dramaPinnedCheckbox.checked = Boolean(drama.pinned);
+        if (els.dramaModalTitle) els.dramaModalTitle.textContent = "Edit Drama";
+        if (els.dramaEditId) els.dramaEditId.value = drama.id;
+        if (els.dramaTitleInput) els.dramaTitleInput.value = drama.title || "";
+        if (els.dramaCategoryInput) {
+          els.dramaCategoryInput.value = drama.category || (state.categories && state.categories[0]) || "K-Drama";
+        }
+        if (els.dramaStatusInput) els.dramaStatusInput.value = drama.status || "Watching";
+        if (els.dramaEpWatchedInput) els.dramaEpWatchedInput.value = Number(drama.episodesWatched) || 0;
+        if (els.dramaEpTotalInput) els.dramaEpTotalInput.value = Number(drama.totalEpisodes) || 16;
+        if (els.dramaRatingInput) els.dramaRatingInput.value = drama.rating ?? "";
+        if (els.dramaPosterInput) els.dramaPosterInput.value = drama.poster || "";
+        if (els.dramaNotesInput) els.dramaNotesInput.value = drama.notes || "";
+        if (els.dramaPinnedCheckbox) els.dramaPinnedCheckbox.checked = Boolean(drama.pinned);
         selectedDramaGenres = new Set(drama.genres || []);
       } else {
-        els.dramaModalTitle.textContent = "Add Drama";
-        els.dramaEditId.value = "";
-        els.dramaTitleInput.value = "";
-        els.dramaCategoryInput.value =
-          dramaFilters.category !== "All" ? dramaFilters.category : (state.categories && state.categories[0]) || "K-Drama";
-        els.dramaStatusInput.value = "Watching";
-        els.dramaEpWatchedInput.value = 0;
-        els.dramaEpTotalInput.value = 16;
-        els.dramaRatingInput.value = "";
-        els.dramaPosterInput.value = "";
-        els.dramaNotesInput.value = "";
-        els.dramaPinnedCheckbox.checked = false;
+        if (els.dramaModalTitle) els.dramaModalTitle.textContent = "Add Drama";
+        if (els.dramaEditId) els.dramaEditId.value = "";
+        if (els.dramaTitleInput) els.dramaTitleInput.value = "";
+        if (els.dramaCategoryInput) {
+          els.dramaCategoryInput.value =
+            dramaFilters.category !== "All" ? dramaFilters.category : (state.categories && state.categories[0]) || "K-Drama";
+        }
+        if (els.dramaStatusInput) els.dramaStatusInput.value = "Watching";
+        if (els.dramaEpWatchedInput) els.dramaEpWatchedInput.value = 0;
+        if (els.dramaEpTotalInput) els.dramaEpTotalInput.value = 16;
+        if (els.dramaRatingInput) els.dramaRatingInput.value = "";
+        if (els.dramaPosterInput) els.dramaPosterInput.value = "";
+        if (els.dramaNotesInput) els.dramaNotesInput.value = "";
+        if (els.dramaPinnedCheckbox) els.dramaPinnedCheckbox.checked = false;
         selectedDramaGenres = new Set();
       }
       renderGenreChips(els.dramaGenreChips, selectedDramaGenres);
       els.dramaModal.classList.remove("hidden");
-      els.dramaTitleInput.focus();
+      if (els.dramaTitleInput) els.dramaTitleInput.focus();
     }
 
     function closeDramaModal() {
-      els.dramaModal.classList.add("hidden");
+      if (els.dramaModal) els.dramaModal.classList.add("hidden");
     }
 
     function handleDramaFormSubmit(e) {
       e.preventDefault();
-      const title = els.dramaTitleInput.value.trim();
+      const title = els.dramaTitleInput ? els.dramaTitleInput.value.trim() : "";
       if (!title) return;
 
-      const editId = els.dramaEditId.value;
+      const editId = els.dramaEditId ? els.dramaEditId.value : "";
       const duplicate = (state.dramas || []).find(
         (d) => d.title.trim().toLowerCase() === title.toLowerCase() && d.id !== editId
       );
@@ -3194,15 +3355,18 @@
 
       const payload = {
         title,
-        category: els.dramaCategoryInput.value || "Drama",
-        status: els.dramaStatusInput.value || "Watching",
-        episodesWatched: Math.max(0, Number(els.dramaEpWatchedInput.value) || 0),
-        totalEpisodes: Math.max(1, Number(els.dramaEpTotalInput.value) || 16),
-        rating: els.dramaRatingInput.value === "" ? null : Math.min(10, Math.max(0, Number(els.dramaRatingInput.value))),
+        category: els.dramaCategoryInput ? els.dramaCategoryInput.value || "Drama" : "Drama",
+        status: els.dramaStatusInput ? els.dramaStatusInput.value || "Watching" : "Watching",
+        episodesWatched: Math.max(0, Number(els.dramaEpWatchedInput && els.dramaEpWatchedInput.value) || 0),
+        totalEpisodes: Math.max(1, Number(els.dramaEpTotalInput && els.dramaEpTotalInput.value) || 16),
+        rating:
+          !els.dramaRatingInput || els.dramaRatingInput.value === ""
+            ? null
+            : Math.min(10, Math.max(0, Number(els.dramaRatingInput.value))),
         genres: Array.from(selectedDramaGenres),
-        poster: els.dramaPosterInput.value.trim(),
-        notes: els.dramaNotesInput.value.trim(),
-        pinned: Boolean(els.dramaPinnedCheckbox.checked),
+        poster: els.dramaPosterInput ? els.dramaPosterInput.value.trim() : "",
+        notes: els.dramaNotesInput ? els.dramaNotesInput.value.trim() : "",
+        pinned: Boolean(els.dramaPinnedCheckbox && els.dramaPinnedCheckbox.checked),
         updatedAt: Date.now()
       };
 
@@ -3230,48 +3394,49 @@
 
     /* Anime Modal */
     function openAnimeModal(anime = null) {
+      if (!els.animeModal) return;
       if (els.animePosterStatus) els.animePosterStatus.textContent = "";
       if (els.animePosterFileInput) els.animePosterFileInput.value = "";
       if (anime) {
-        els.animeModalTitle.textContent = "Edit Anime";
-        els.animeEditId.value = anime.id;
-        els.animeTitleInput.value = anime.title || "";
-        els.animeStatusInput.value = anime.status || "Watching";
-        els.animeEpWatchedInput.value = Number(anime.episodesWatched) || 0;
-        els.animeEpTotalInput.value = Number(anime.totalEpisodes) || 24;
-        els.animeRatingInput.value = anime.rating ?? "";
-        els.animePosterInput.value = anime.poster || "";
-        els.animeNotesInput.value = anime.notes || "";
-        els.animePinnedCheckbox.checked = Boolean(anime.pinned);
+        if (els.animeModalTitle) els.animeModalTitle.textContent = "Edit Anime";
+        if (els.animeEditId) els.animeEditId.value = anime.id;
+        if (els.animeTitleInput) els.animeTitleInput.value = anime.title || "";
+        if (els.animeStatusInput) els.animeStatusInput.value = anime.status || "Watching";
+        if (els.animeEpWatchedInput) els.animeEpWatchedInput.value = Number(anime.episodesWatched) || 0;
+        if (els.animeEpTotalInput) els.animeEpTotalInput.value = Number(anime.totalEpisodes) || 24;
+        if (els.animeRatingInput) els.animeRatingInput.value = anime.rating ?? "";
+        if (els.animePosterInput) els.animePosterInput.value = anime.poster || "";
+        if (els.animeNotesInput) els.animeNotesInput.value = anime.notes || "";
+        if (els.animePinnedCheckbox) els.animePinnedCheckbox.checked = Boolean(anime.pinned);
         selectedAnimeGenres = new Set(anime.genres || []);
       } else {
-        els.animeModalTitle.textContent = "Add Anime";
-        els.animeEditId.value = "";
-        els.animeTitleInput.value = "";
-        els.animeStatusInput.value = "Watching";
-        els.animeEpWatchedInput.value = 0;
-        els.animeEpTotalInput.value = 24;
-        els.animeRatingInput.value = "";
-        els.animePosterInput.value = "";
-        els.animeNotesInput.value = "";
-        els.animePinnedCheckbox.checked = false;
+        if (els.animeModalTitle) els.animeModalTitle.textContent = "Add Anime";
+        if (els.animeEditId) els.animeEditId.value = "";
+        if (els.animeTitleInput) els.animeTitleInput.value = "";
+        if (els.animeStatusInput) els.animeStatusInput.value = "Watching";
+        if (els.animeEpWatchedInput) els.animeEpWatchedInput.value = 0;
+        if (els.animeEpTotalInput) els.animeEpTotalInput.value = 24;
+        if (els.animeRatingInput) els.animeRatingInput.value = "";
+        if (els.animePosterInput) els.animePosterInput.value = "";
+        if (els.animeNotesInput) els.animeNotesInput.value = "";
+        if (els.animePinnedCheckbox) els.animePinnedCheckbox.checked = false;
         selectedAnimeGenres = new Set();
       }
       renderGenreChips(els.animeGenreChips, selectedAnimeGenres);
       els.animeModal.classList.remove("hidden");
-      els.animeTitleInput.focus();
+      if (els.animeTitleInput) els.animeTitleInput.focus();
     }
 
     function closeAnimeModal() {
-      els.animeModal.classList.add("hidden");
+      if (els.animeModal) els.animeModal.classList.add("hidden");
     }
 
     function handleAnimeFormSubmit(e) {
       e.preventDefault();
-      const title = els.animeTitleInput.value.trim();
+      const title = els.animeTitleInput ? els.animeTitleInput.value.trim() : "";
       if (!title) return;
 
-      const editId = els.animeEditId.value;
+      const editId = els.animeEditId ? els.animeEditId.value : "";
       const duplicate = (state.anime || []).find(
         (a) => a.title.trim().toLowerCase() === title.toLowerCase() && a.id !== editId
       );
@@ -3282,14 +3447,17 @@
 
       const payload = {
         title,
-        status: els.animeStatusInput.value || "Watching",
-        episodesWatched: Math.max(0, Number(els.animeEpWatchedInput.value) || 0),
-        totalEpisodes: Math.max(1, Number(els.animeEpTotalInput.value) || 24),
-        rating: els.animeRatingInput.value === "" ? null : Math.min(10, Math.max(0, Number(els.animeRatingInput.value))),
+        status: els.animeStatusInput ? els.animeStatusInput.value || "Watching" : "Watching",
+        episodesWatched: Math.max(0, Number(els.animeEpWatchedInput && els.animeEpWatchedInput.value) || 0),
+        totalEpisodes: Math.max(1, Number(els.animeEpTotalInput && els.animeEpTotalInput.value) || 24),
+        rating:
+          !els.animeRatingInput || els.animeRatingInput.value === ""
+            ? null
+            : Math.min(10, Math.max(0, Number(els.animeRatingInput.value))),
         genres: Array.from(selectedAnimeGenres),
-        poster: els.animePosterInput.value.trim(),
-        notes: els.animeNotesInput.value.trim(),
-        pinned: Boolean(els.animePinnedCheckbox.checked),
+        poster: els.animePosterInput ? els.animePosterInput.value.trim() : "",
+        notes: els.animeNotesInput ? els.animeNotesInput.value.trim() : "",
+        pinned: Boolean(els.animePinnedCheckbox && els.animePinnedCheckbox.checked),
         updatedAt: Date.now()
       };
 
@@ -3316,46 +3484,47 @@
 
     /* Movie Modal */
     function openMovieModal(movie = null) {
+      if (!els.movieModal) return;
       if (els.moviePosterStatus) els.moviePosterStatus.textContent = "";
       if (els.moviePosterFileInput) els.moviePosterFileInput.value = "";
       if (movie) {
-        els.movieModalTitle.textContent = "Edit Movie";
-        els.movieEditId.value = movie.id;
-        els.movieTitleInput.value = movie.title || "";
-        els.movieYearInput.value = movie.year || "";
-        els.movieStatusInput.value = movie.status || "Completed";
-        els.movieRatingInput.value = movie.rating ?? "";
-        els.moviePosterInput.value = movie.poster || "";
-        els.movieNotesInput.value = movie.notes || "";
-        els.moviePinnedCheckbox.checked = Boolean(movie.pinned);
+        if (els.movieModalTitle) els.movieModalTitle.textContent = "Edit Movie";
+        if (els.movieEditId) els.movieEditId.value = movie.id;
+        if (els.movieTitleInput) els.movieTitleInput.value = movie.title || "";
+        if (els.movieYearInput) els.movieYearInput.value = movie.year ?? "";
+        if (els.movieStatusInput) els.movieStatusInput.value = movie.status || "Completed";
+        if (els.movieRatingInput) els.movieRatingInput.value = movie.rating ?? "";
+        if (els.moviePosterInput) els.moviePosterInput.value = movie.poster || "";
+        if (els.movieNotesInput) els.movieNotesInput.value = movie.notes || "";
+        if (els.moviePinnedCheckbox) els.moviePinnedCheckbox.checked = Boolean(movie.pinned);
         selectedMovieGenres = new Set(movie.genres || []);
       } else {
-        els.movieModalTitle.textContent = "Add Movie";
-        els.movieEditId.value = "";
-        els.movieTitleInput.value = "";
-        els.movieYearInput.value = "";
-        els.movieStatusInput.value = "Completed";
-        els.movieRatingInput.value = "";
-        els.moviePosterInput.value = "";
-        els.movieNotesInput.value = "";
-        els.moviePinnedCheckbox.checked = false;
+        if (els.movieModalTitle) els.movieModalTitle.textContent = "Add Movie";
+        if (els.movieEditId) els.movieEditId.value = "";
+        if (els.movieTitleInput) els.movieTitleInput.value = "";
+        if (els.movieYearInput) els.movieYearInput.value = "";
+        if (els.movieStatusInput) els.movieStatusInput.value = "Completed";
+        if (els.movieRatingInput) els.movieRatingInput.value = "";
+        if (els.moviePosterInput) els.moviePosterInput.value = "";
+        if (els.movieNotesInput) els.movieNotesInput.value = "";
+        if (els.moviePinnedCheckbox) els.moviePinnedCheckbox.checked = false;
         selectedMovieGenres = new Set();
       }
       renderGenreChips(els.movieGenreChips, selectedMovieGenres);
       els.movieModal.classList.remove("hidden");
-      els.movieTitleInput.focus();
+      if (els.movieTitleInput) els.movieTitleInput.focus();
     }
 
     function closeMovieModal() {
-      els.movieModal.classList.add("hidden");
+      if (els.movieModal) els.movieModal.classList.add("hidden");
     }
 
     function handleMovieFormSubmit(e) {
       e.preventDefault();
-      const title = els.movieTitleInput.value.trim();
+      const title = els.movieTitleInput ? els.movieTitleInput.value.trim() : "";
       if (!title) return;
 
-      const editId = els.movieEditId.value;
+      const editId = els.movieEditId ? els.movieEditId.value : "";
       const duplicate = (state.movies || []).find(
         (m) => m.title.trim().toLowerCase() === title.toLowerCase() && m.id !== editId
       );
@@ -3364,15 +3533,19 @@
         return;
       }
 
+      const rawYear = els.movieYearInput ? els.movieYearInput.value.trim() : "";
       const payload = {
         title,
-        year: els.movieYearInput.value ? Number(els.movieYearInput.value) : null,
-        status: els.movieStatusInput.value || "Completed",
-        rating: els.movieRatingInput.value === "" ? null : Math.min(10, Math.max(0, Number(els.movieRatingInput.value))),
+        year: rawYear === "" ? null : Number(rawYear),
+        status: els.movieStatusInput ? els.movieStatusInput.value || "Completed" : "Completed",
+        rating:
+          !els.movieRatingInput || els.movieRatingInput.value === ""
+            ? null
+            : Math.min(10, Math.max(0, Number(els.movieRatingInput.value))),
         genres: Array.from(selectedMovieGenres),
-        poster: els.moviePosterInput.value.trim(),
-        notes: els.movieNotesInput.value.trim(),
-        pinned: Boolean(els.moviePinnedCheckbox.checked),
+        poster: els.moviePosterInput ? els.moviePosterInput.value.trim() : "",
+        notes: els.movieNotesInput ? els.movieNotesInput.value.trim() : "",
+        pinned: Boolean(els.moviePinnedCheckbox && els.moviePinnedCheckbox.checked),
         updatedAt: Date.now()
       };
 
@@ -3397,38 +3570,9 @@
       closeMovieModal();
     }
 
-    function wirePosterControls(inputEl, fileInputEl, uploadBtnEl, clearBtnEl, statusEl) {
-      if (uploadBtnEl && fileInputEl) {
-        uploadBtnEl.addEventListener("click", () => fileInputEl.click());
-      }
-      if (fileInputEl) {
-        fileInputEl.addEventListener("change", async (e) => {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
-          if (statusEl) statusEl.textContent = "Optimizing photo...";
-          try {
-            const dataUrl = await compressUploadedImage(file);
-            inputEl.value = dataUrl;
-            if (statusEl) statusEl.textContent = "Photo ready";
-            showToast("Photo attached");
-          } catch (err) {
-            if (statusEl) statusEl.textContent = "";
-            showToast(err && err.message ? err.message : "Could not load photo");
-          }
-        });
-      }
-      if (clearBtnEl) {
-        clearBtnEl.addEventListener("click", () => {
-          inputEl.value = "";
-          if (fileInputEl) fileInputEl.value = "";
-          if (statusEl) statusEl.textContent = "";
-        });
-      }
-    }
-
     function bindEvents() {
       if (els.unlockForm) {
-        els.unlockForm.addEventListener("submit", async (e) => {
+        els.unlockForm.addEventListener("submit", (e) => {
           e.preventDefault();
           const code = els.accessCodeInput ? els.accessCodeInput.value.trim().toLowerCase() : "";
           if (code === ACCESS_CODE) {
@@ -3446,7 +3590,82 @@
       const syncNowBtn = document.getElementById("syncNowBtn");
       if (syncNowBtn) {
         syncNowBtn.addEventListener("click", async () => {
-          await syncWithCodeCloud({ showMessage: true, forcePush: true });
+          await syncWithCodeCloud({ showMessage: true });
+        });
+      }
+
+      const openCloudSetupBtn = document.getElementById("openCloudSetupBtn");
+      const closeCloudSetupBtn = document.getElementById("closeCloudSetupBtn");
+      const cancelCloudSetupBtn = document.getElementById("cancelCloudSetupBtn");
+      const clearCustomCloudConfigBtn = document.getElementById("clearCustomCloudConfigBtn");
+      const cloudSetupForm = document.getElementById("cloudSetupForm");
+      const cloudSetupModal = document.getElementById("cloudSetupModal");
+      const copyBackupTextBtn = document.getElementById("copyBackupTextBtn");
+      const modalCopyJsonBtn = document.getElementById("modalCopyJsonBtn");
+      const modalApplyBackupJsonBtn = document.getElementById("modalApplyBackupJsonBtn");
+
+      if (openCloudSetupBtn) openCloudSetupBtn.addEventListener("click", openCloudSetupModal);
+      if (closeCloudSetupBtn) closeCloudSetupBtn.addEventListener("click", closeCloudSetupModal);
+      if (cancelCloudSetupBtn) cancelCloudSetupBtn.addEventListener("click", closeCloudSetupModal);
+      if (cloudSetupModal) {
+        cloudSetupModal.addEventListener("click", (e) => {
+          if (e.target === cloudSetupModal) closeCloudSetupModal();
+        });
+      }
+      if (copyBackupTextBtn) copyBackupTextBtn.addEventListener("click", copyBackupJsonText);
+      if (modalCopyJsonBtn) modalCopyJsonBtn.addEventListener("click", copyBackupJsonText);
+
+      if (modalApplyBackupJsonBtn) {
+        modalApplyBackupJsonBtn.addEventListener("click", async () => {
+          const box = document.getElementById("manualBackupJsonInput");
+          if (!box) return;
+          try {
+            const parsed = JSON.parse(box.value.trim());
+            state = normalizeImportedState(parsed);
+            saveState();
+            renderAll();
+            await syncWithCodeCloud({ showMessage: false });
+            showToast("Backup JSON loaded");
+          } catch {
+            showToast("Invalid backup JSON text");
+          }
+        });
+      }
+
+      if (clearCustomCloudConfigBtn) {
+        clearCustomCloudConfigBtn.addEventListener("click", async () => {
+          try {
+            localStorage.removeItem(CUSTOM_FIREBASE_CONFIG_KEY);
+          } catch {}
+          const cfgInput = document.getElementById("customFirebaseConfigInput");
+          if (cfgInput) cfgInput.value = "";
+          await connectFirestoreAndListen(activeAccessCode);
+          showToast("Cleared Firebase config; using local storage");
+        });
+      }
+
+      if (cloudSetupForm) {
+        cloudSetupForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const cfgInput = document.getElementById("customFirebaseConfigInput");
+          const raw = cfgInput ? cfgInput.value.trim() : "";
+          if (!raw) {
+            showToast("Paste a Firebase config JSON first");
+            return;
+          }
+          try {
+            const parsed = JSON.parse(raw);
+            if (!parsed || !parsed.apiKey || !parsed.projectId) {
+              showToast("Firebase config needs apiKey and projectId");
+              return;
+            }
+            localStorage.setItem(CUSTOM_FIREBASE_CONFIG_KEY, JSON.stringify(parsed));
+            closeCloudSetupModal();
+            await connectFirestoreAndListen(activeAccessCode);
+            showToast("Connected to Firebase Firestore");
+          } catch {
+            showToast("Invalid Firebase config JSON");
+          }
         });
       }
 
@@ -3485,7 +3704,7 @@
               state = normalizeImportedState(imported);
               saveState();
               renderAll();
-              await syncWithCodeCloud({ showMessage: false, forcePush: true });
+              await syncWithCodeCloud({ showMessage: false });
               showToast("Backup imported");
             } catch {
               showToast("Invalid backup JSON file");
@@ -3714,6 +3933,7 @@
         if (els.dramaModal && !els.dramaModal.classList.contains("hidden")) closeDramaModal();
         if (els.animeModal && !els.animeModal.classList.contains("hidden")) closeAnimeModal();
         if (els.movieModal && !els.movieModal.classList.contains("hidden")) closeMovieModal();
+        if (cloudSetupModal && !cloudSetupModal.classList.contains("hidden")) closeCloudSetupModal();
         if (els.sidebar && els.sidebar.classList.contains("open")) closeMobileDrawer();
       });
     }
