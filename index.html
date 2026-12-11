@@ -1120,16 +1120,16 @@
           <div class="space-y-1">
             <button type="button" class="nav-item active" data-view="dramas">
               <span>📺 Dramas</span>
-              <span id="navDramasCount" class="nav-count">0</span>
-            </button>
-            <button type="button" class="nav-item" data-view="anime">
-              <span>✨ Anime</span>
-              <span id="navAnimeCount" class="nav-count">0</span>
-            </button>
-            <button type="button" class="nav-item" data-view="movies">
-              <span>🎬 Movies</span>
-              <span id="navMoviesCount" class="nav-count">0</span>
-            </button>
+        <div class="mb-4 px-2.5 py-2 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-card)] space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span id="cloudSyncStatusText" class="text-xs font-semibold text-[var(--text-secondary)]">☁️ Connecting sync...</span>
+            <button type="button" id="syncNowBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-xs">Sync</button>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" id="openCloudSetupBtn" class="btn btn-secondary btn-sm !py-1 !px-2 !text-[11px] flex-1">⚙️ Cloud Setup</button>
+            <button type="button" id="exportDataBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-[11px]">Export</button>
+            <button type="button" id="importDataBtn" class="btn btn-ghost btn-sm !py-1 !px-2 !text-[11px]">Import</button>
+            <input id="importDataFileInput" type="file" accept="application/json,.json" class="hidden" />
           </div>
         </div>
 
@@ -1675,6 +1675,39 @@
     </div>
   </div>
 
+  <!-- CLOUD SETUP MODAL -->
+  <div id="cloudSetupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cloudSetupModalTitle">
+    <div class="modal-panel">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="cloudSetupModalTitle" class="font-display text-2xl font-bold">Cross-Device Cloud Sync</h3>
+        <button type="button" id="closeCloudSetupBtn" class="btn btn-ghost btn-sm">✕</button>
+      </div>
+      <p class="text-xs text-[var(--text-secondary)] leading-relaxed mb-3">
+        When this page is opened directly on your phone or laptop without automatic cloud keys, it runs in <strong>Local device mode</strong>. Paste your Firebase Web App config JSON below (or inside <code class="font-semibold">CUSTOM_FIREBASE_CONFIG</code> in <code class="font-semibold">index.html</code>) so all your devices sync automatically when unlocked with <code class="font-semibold">hello</code>.
+      </p>
+      <form id="cloudSetupForm" class="space-y-3">
+        <div>
+          <label for="customFirebaseConfigInput" class="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+            Firebase Config JSON
+          </label>
+          <textarea
+            id="customFirebaseConfigInput"
+            rows="6"
+            class="textarea font-mono text-xs"
+            placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'
+          ></textarea>
+        </div>
+        <div class="flex items-center justify-between gap-2 flex-wrap pt-1">
+          <button type="button" id="clearCustomCloudConfigBtn" class="btn btn-danger-soft btn-sm">Clear Custom Config</button>
+          <div class="flex items-center gap-2">
+            <button type="button" id="cancelCloudSetupBtn" class="btn btn-ghost btn-sm">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm">Save &amp; Connect</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- TOAST CONTAINER -->
   <div id="toastContainer" aria-live="polite"></div>
 
@@ -1688,7 +1721,11 @@
     const SESSION_KEY = "watchfolio_unlocked_session_v2";
     const REMEMBER_KEY = "watchfolio_remember_device_v2";
     const THEME_KEY = "watchfolio_theme_v2";
+    const CUSTOM_CLOUD_CONFIG_KEY = "watchfolio_custom_firebase_config_v1";
     const SHARED_SYNC_DOC_ID = "watchfolio_shared_hello_v1";
+
+    // Optional: paste your Firebase web config object here so every device syncs automatically
+    const CUSTOM_FIREBASE_CONFIG = null;
 
     const appId = typeof __app_id !== "undefined" && __app_id ? __app_id : "watchfolio-default";
     let db = null;
@@ -1976,15 +2013,61 @@
       }, 350);
     }
 
+    function resolveFirebaseConfig() {
+      if (CUSTOM_FIREBASE_CONFIG && typeof CUSTOM_FIREBASE_CONFIG === "object" && CUSTOM_FIREBASE_CONFIG.projectId) {
+        return CUSTOM_FIREBASE_CONFIG;
+      }
+      try {
+        const savedCustom = localStorage.getItem(CUSTOM_CLOUD_CONFIG_KEY);
+        if (savedCustom) {
+          const parsedCustom = JSON.parse(savedCustom);
+          if (parsedCustom && typeof parsedCustom === "object" && parsedCustom.projectId) {
+            return parsedCustom;
+          }
+        }
+      } catch {}
+      if (typeof __firebase_config !== "undefined" && __firebase_config) {
+        return JSON.parse(__firebase_config);
+      }
+      return null;
+    }
+
+    async function reconnectCloudSync(customConfigJson = "") {
+      cloudInitPromise = null;
+      cloudUser = null;
+      cloudDocRef = null;
+      cloudItemsColRef = null;
+      try {
+        const trimmed = String(customConfigJson || "").trim();
+        if (trimmed) {
+          const normalized = trimmed.replace(/([{,]\s*)([A-Za-z0-9_]+)\s*:/g, '$1"$2":');
+          const parsed = JSON.parse(normalized);
+          if (!parsed || typeof parsed !== "object" || !parsed.projectId) {
+            showToast("Config must include a projectId");
+            return false;
+          }
+          localStorage.setItem(CUSTOM_CLOUD_CONFIG_KEY, JSON.stringify(parsed));
+        } else {
+          localStorage.removeItem(CUSTOM_CLOUD_CONFIG_KEY);
+        }
+      } catch {
+        showToast("Invalid JSON config format");
+        return false;
+      }
+      await initCloudSync();
+      await pushStateToCloud(true);
+      return true;
+    }
+
     async function initCloudSync() {
       if (cloudInitPromise) return cloudInitPromise;
       cloudInitPromise = (async () => {
         try {
-          if (typeof __firebase_config === "undefined" || !__firebase_config) {
+          const firebaseConfig = resolveFirebaseConfig();
+          if (!firebaseConfig) {
             updateSyncStatusBadge("💾 Local device mode");
             return;
           }
-          const firebaseConfig = JSON.parse(__firebase_config);
           const app = initializeApp(firebaseConfig);
           auth = getAuth(app);
           db = initializeFirestore(app, {
@@ -2664,7 +2747,9 @@
 
     function renderDramasGrid() {
       const items = getFilteredSortedDramas();
-      els.navDramasCount.textContent = String((state.dramas || []).length);
+      if (els.navDramasCount) {
+        els.navDramasCount.textContent = String((state.dramas || []).length);
+      }
 
       if (items.length === 0) {
         els.dramasGrid.innerHTML = "";
@@ -2862,7 +2947,9 @@
 
     function renderMoviesTable() {
       const items = getFilteredSortedMovies();
-      els.navMoviesCount.textContent = String((state.movies || []).length);
+      if (els.navMoviesCount) {
+        els.navMoviesCount.textContent = String((state.movies || []).length);
+      }
 
       if (items.length === 0) {
         els.moviesTableBody.innerHTML = "";
@@ -3003,7 +3090,9 @@
 
     function renderAnimeGrid() {
       const items = getFilteredSortedAnime();
-      els.navAnimeCount.textContent = String((state.anime || []).length);
+      if (els.navAnimeCount) {
+        els.navAnimeCount.textContent = String((state.anime || []).length);
+      }
 
       if (items.length === 0) {
         els.animeGrid.innerHTML = "";
@@ -3501,14 +3590,104 @@
         });
       }
 
-      els.lockAppBtn.addEventListener("click", () => {
-        setUnlockedState(false, false);
-        showToast("Locked");
-      });
+      const openCloudSetupBtn = document.getElementById("openCloudSetupBtn");
+      const cloudSetupModal = document.getElementById("cloudSetupModal");
+      const closeCloudSetupBtn = document.getElementById("closeCloudSetupBtn");
+      const cancelCloudSetupBtn = document.getElementById("cancelCloudSetupBtn");
+      const clearCustomCloudConfigBtn = document.getElementById("clearCustomCloudConfigBtn");
+      const cloudSetupForm = document.getElementById("cloudSetupForm");
+      const customFirebaseConfigInput = document.getElementById("customFirebaseConfigInput");
 
-      els.themeToggleBtn.addEventListener("click", toggleTheme);
+      if (openCloudSetupBtn && cloudSetupModal) {
+        openCloudSetupBtn.addEventListener("click", () => {
+          try {
+            const existing = localStorage.getItem(CUSTOM_CLOUD_CONFIG_KEY) || "";
+            if (customFirebaseConfigInput) customFirebaseConfigInput.value = existing;
+          } catch {}
+          cloudSetupModal.classList.remove("hidden");
+        });
+      }
+      if (closeCloudSetupBtn && cloudSetupModal) {
+        closeCloudSetupBtn.addEventListener("click", () => cloudSetupModal.classList.add("hidden"));
+      }
+      if (cancelCloudSetupBtn && cloudSetupModal) {
+        cancelCloudSetupBtn.addEventListener("click", () => cloudSetupModal.classList.add("hidden"));
+      }
+      if (cloudSetupModal) {
+        cloudSetupModal.addEventListener("click", (e) => {
+          if (e.target === cloudSetupModal) cloudSetupModal.classList.add("hidden");
+        });
+      }
+      if (clearCustomCloudConfigBtn && customFirebaseConfigInput) {
+        clearCustomCloudConfigBtn.addEventListener("click", async () => {
+          customFirebaseConfigInput.value = "";
+          await reconnectCloudSync("");
+          if (cloudSetupModal) cloudSetupModal.classList.add("hidden");
+        });
+      }
+      if (cloudSetupForm && customFirebaseConfigInput) {
+        cloudSetupForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const ok = await reconnectCloudSync(customFirebaseConfigInput.value);
+          if (ok && cloudSetupModal) cloudSetupModal.classList.add("hidden");
+        });
+      }
+
+      const exportDataBtn = document.getElementById("exportDataBtn");
+      const importDataBtn = document.getElementById("importDataBtn");
+      const importDataFileInput = document.getElementById("importDataFileInput");
+
+      if (exportDataBtn) {
+        exportDataBtn.addEventListener("click", () => {
+          try {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `watchfolio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast("Backup exported");
+          } catch {
+            showToast("Could not export backup");
+          }
+        });
+      }
+
+      if (importDataBtn && importDataFileInput) {
+        importDataBtn.addEventListener("click", () => importDataFileInput.click());
+        importDataFileInput.addEventListener("change", (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = async () => {
+            try {
+              const imported = JSON.parse(String(reader.result || "{}"));
+              state = {
+                dramas: Array.isArray(imported.dramas) ? imported.dramas : [],
+                anime: Array.isArray(imported.anime) ? imported.anime : [],
+                movies: Array.isArray(imported.movies) ? imported.movies : [],
+                categories: Array.from(new Set([...DEFAULT_CATEGORIES, ...(Array.isArray(imported.categories) ? imported.categories : [])])),
+                genres: Array.from(new Set([...DEFAULT_GENRES, ...(Array.isArray(imported.genres) ? imported.genres : [])]))
+              };
+              saveState();
+              renderAll();
+              await pushStateToCloud(false);
+              showToast("Backup imported");
+            } catch {
+              showToast("Invalid backup JSON file");
+            }
+            importDataFileInput.value = "";
+          };
+          reader.readAsText(file);
+        });
+      }
+
       els.lockThemeToggle.addEventListener("click", toggleTheme);
-
+      els.themeToggleBtn.addEventListener("click", toggleTheme);
+      els.lockAppBtn.addEventListener("click", () => setUnlockedState(false, false));
       els.brandHomeBtn.addEventListener("click", () => switchView("dramas", "All"));
       els.mobileMenuBtn.addEventListener("click", openMobileDrawer);
       els.closeDrawerBtn.addEventListener("click", closeMobileDrawer);
@@ -3530,9 +3709,9 @@
         e.preventDefault();
         const name = els.newCategoryInput.value.trim();
         if (!name) return;
-        const exists = (state.categories || []).some((c) => c.toLowerCase() === name.toLowerCase());
-        if (exists) {
-          showToast(`"${name}" already exists`);
+        if (!Array.isArray(state.categories)) state.categories = [...DEFAULT_CATEGORIES];
+        if (state.categories.some((c) => c.toLowerCase() === name.toLowerCase())) {
+          showToast(`Category "${name}" already exists`);
           return;
         }
         state.categories.push(name);
