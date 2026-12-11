@@ -1135,18 +1135,22 @@
 
         <div class="mb-5">
           <p class="px-2.5 mb-1.5 text-[0.7rem] font-bold uppercase tracking-widest text-[var(--text-muted)]">
-            Categories
+            Library
           </p>
-          <div id="sidebarCategoriesList" class="space-y-1"></div>
-          <form id="addCategoryForm" class="mt-2.5 px-1 flex items-center gap-1.5">
-            <input
-              id="newCategoryInput"
-              type="text"
-              class="input !py-1.5 !px-2.5 !text-xs"
-              placeholder="New category..."
-            />
-            <button type="submit" class="btn btn-secondary btn-sm !px-2.5">+ Add</button>
-          </form>
+          <div class="space-y-1">
+            <button type="button" class="nav-item active" data-view="dramas">
+              <span>📺 Dramas</span>
+              <span id="navDramasCount" class="nav-count">0</span>
+            </button>
+            <button type="button" class="nav-item" data-view="anime">
+              <span>✨ Anime</span>
+              <span id="navAnimeCount" class="nav-count">0</span>
+            </button>
+            <button type="button" class="nav-item" data-view="movies">
+              <span>🎬 Movies</span>
+              <span id="navMoviesCount" class="nav-count">0</span>
+            </button>
+          </div>
         </div>
 
         <div class="mb-5">
@@ -2162,15 +2166,18 @@
                 }
               });
 
-              if (nextMap.size > 0 || receivedInitialItems) {
+              if (nextMap.size > 0) {
                 remoteItemsMap = nextMap;
                 knownCloudItemIds = nextIds;
                 receivedInitialItems = true;
                 rebuildStateFromCloud();
                 updateSyncStatusBadge("☁️ Synced across devices");
-              } else {
+              } else if (!receivedInitialItems && remoteItemsMap.size === 0) {
                 receivedInitialItems = true;
                 pushStateToCloud(false);
+              } else {
+                receivedInitialItems = true;
+                updateSyncStatusBadge("☁️ Synced across devices");
               }
             },
             () => {
@@ -2545,28 +2552,34 @@
     function renderCategoryControls() {
       const allCats = state.categories || DEFAULT_CATEGORIES;
 
-      els.sidebarCategoriesList.innerHTML = allCats
-        .map((cat) => {
-          const count = (state.dramas || []).filter((d) => d.category === cat).length;
-          const activeClass = activeView === "dramas" && dramaFilters.category === cat ? "active" : "";
-          return `
-            <button type="button" class="nav-item ${activeClass}" data-sidebar-category="${escapeHtml(cat)}">
-              <span class="truncate">${escapeHtml(cat)}</span>
-              <span class="nav-count">${count}</span>
-            </button>
-          `;
-        })
-        .join("");
+      if (els.sidebarCategoriesList) {
+        els.sidebarCategoriesList.innerHTML = allCats
+          .map((cat) => {
+            const count = (state.dramas || []).filter((d) => d.category === cat).length;
+            const activeClass = activeView === "dramas" && dramaFilters.category === cat ? "active" : "";
+            return `
+              <button type="button" class="nav-item ${activeClass}" data-sidebar-category="${escapeHtml(cat)}">
+                <span class="truncate">${escapeHtml(cat)}</span>
+                <span class="nav-count">${count}</span>
+              </button>
+            `;
+          })
+          .join("");
+      }
 
       const prevCat = dramaFilters.category;
-      els.dramaCategorySelect.innerHTML =
-        `<option value="All">All Categories</option>` +
-        allCats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
-      els.dramaCategorySelect.value = allCats.includes(prevCat) || prevCat === "All" ? prevCat : "All";
+      if (els.dramaCategorySelect) {
+        els.dramaCategorySelect.innerHTML =
+          `<option value="All">All Categories</option>` +
+          allCats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+        els.dramaCategorySelect.value = allCats.includes(prevCat) || prevCat === "All" ? prevCat : "All";
+      }
 
-      els.dramaCategoryInput.innerHTML = allCats
-        .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
-        .join("");
+      if (els.dramaCategoryInput) {
+        els.dramaCategoryInput.innerHTML = allCats
+          .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+          .join("");
+      }
 
       document.querySelectorAll("[data-sidebar-category]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -3705,21 +3718,23 @@
         });
       });
 
-      els.addCategoryForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const name = els.newCategoryInput.value.trim();
-        if (!name) return;
-        if (!Array.isArray(state.categories)) state.categories = [...DEFAULT_CATEGORIES];
-        if (state.categories.some((c) => c.toLowerCase() === name.toLowerCase())) {
-          showToast(`Category "${name}" already exists`);
-          return;
-        }
-        state.categories.push(name);
-        els.newCategoryInput.value = "";
-        saveState();
-        renderCategoryControls();
-        showToast(`Added category "${name}"`);
-      });
+      if (els.addCategoryForm && els.newCategoryInput) {
+        els.addCategoryForm.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const name = els.newCategoryInput.value.trim();
+          if (!name) return;
+          if (!Array.isArray(state.categories)) state.categories = [...DEFAULT_CATEGORIES];
+          if (state.categories.some((c) => c.toLowerCase() === name.toLowerCase())) {
+            showToast(`Category "${name}" already exists`);
+            return;
+          }
+          state.categories.push(name);
+          els.newCategoryInput.value = "";
+          saveState();
+          renderCategoryControls();
+          showToast(`Added category "${name}"`);
+        });
+      }
 
       document.querySelectorAll("[data-drama-layout]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -3807,32 +3822,38 @@
       wirePosterControls(els.animePosterInput, els.animePosterFileInput, els.animeUploadPosterBtn, els.animeClearPosterBtn, els.animePosterStatus);
       wirePosterControls(els.moviePosterInput, els.moviePosterFileInput, els.movieUploadPosterBtn, els.movieClearPosterBtn, els.moviePosterStatus);
 
-      els.openAddDramaBtn.addEventListener("click", () => openDramaModal(null));
-      els.emptyAddDramaBtn.addEventListener("click", () => openDramaModal(null));
-      els.closeDramaModalBtn.addEventListener("click", closeDramaModal);
-      els.cancelDramaModalBtn.addEventListener("click", closeDramaModal);
-      els.dramaForm.addEventListener("submit", handleDramaFormSubmit);
-      els.dramaModal.addEventListener("click", (e) => {
-        if (e.target === els.dramaModal) closeDramaModal();
-      });
+      if (els.openAddDramaBtn) els.openAddDramaBtn.addEventListener("click", () => openDramaModal(null));
+      if (els.emptyAddDramaBtn) els.emptyAddDramaBtn.addEventListener("click", () => openDramaModal(null));
+      if (els.closeDramaModalBtn) els.closeDramaModalBtn.addEventListener("click", closeDramaModal);
+      if (els.cancelDramaModalBtn) els.cancelDramaModalBtn.addEventListener("click", closeDramaModal);
+      if (els.dramaForm) els.dramaForm.addEventListener("submit", handleDramaFormSubmit);
+      if (els.dramaModal) {
+        els.dramaModal.addEventListener("click", (e) => {
+          if (e.target === els.dramaModal) closeDramaModal();
+        });
+      }
 
-      els.openAddAnimeBtn.addEventListener("click", () => openAnimeModal(null));
-      els.emptyAddAnimeBtn.addEventListener("click", () => openAnimeModal(null));
-      els.closeAnimeModalBtn.addEventListener("click", closeAnimeModal);
-      els.cancelAnimeModalBtn.addEventListener("click", closeAnimeModal);
-      els.animeForm.addEventListener("submit", handleAnimeFormSubmit);
-      els.animeModal.addEventListener("click", (e) => {
-        if (e.target === els.animeModal) closeAnimeModal();
-      });
+      if (els.openAddAnimeBtn) els.openAddAnimeBtn.addEventListener("click", () => openAnimeModal(null));
+      if (els.emptyAddAnimeBtn) els.emptyAddAnimeBtn.addEventListener("click", () => openAnimeModal(null));
+      if (els.closeAnimeModalBtn) els.closeAnimeModalBtn.addEventListener("click", closeAnimeModal);
+      if (els.cancelAnimeModalBtn) els.cancelAnimeModalBtn.addEventListener("click", closeAnimeModal);
+      if (els.animeForm) els.animeForm.addEventListener("submit", handleAnimeFormSubmit);
+      if (els.animeModal) {
+        els.animeModal.addEventListener("click", (e) => {
+          if (e.target === els.animeModal) closeAnimeModal();
+        });
+      }
 
-      els.openAddMovieBtn.addEventListener("click", () => openMovieModal(null));
-      els.emptyAddMovieBtn.addEventListener("click", () => openMovieModal(null));
-      els.closeMovieModalBtn.addEventListener("click", closeMovieModal);
-      els.cancelMovieModalBtn.addEventListener("click", closeMovieModal);
-      els.movieForm.addEventListener("submit", handleMovieFormSubmit);
-      els.movieModal.addEventListener("click", (e) => {
-        if (e.target === els.movieModal) closeMovieModal();
-      });
+      if (els.openAddMovieBtn) els.openAddMovieBtn.addEventListener("click", () => openMovieModal(null));
+      if (els.emptyAddMovieBtn) els.emptyAddMovieBtn.addEventListener("click", () => openMovieModal(null));
+      if (els.closeMovieModalBtn) els.closeMovieModalBtn.addEventListener("click", closeMovieModal);
+      if (els.cancelMovieModalBtn) els.cancelMovieModalBtn.addEventListener("click", closeMovieModal);
+      if (els.movieForm) els.movieForm.addEventListener("submit", handleMovieFormSubmit);
+      if (els.movieModal) {
+        els.movieModal.addEventListener("click", (e) => {
+          if (e.target === els.movieModal) closeMovieModal();
+        });
+      }
     }
 
     window.addEventListener("DOMContentLoaded", () => {
