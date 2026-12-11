@@ -1674,7 +1674,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { initializeFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const ACCESS_CODE = "hello";
     const STORAGE_KEY = "watchfolio_scrapbook_v2";
@@ -1897,7 +1897,11 @@
         const firebaseConfig = JSON.parse(__firebase_config);
         const app = initializeApp(firebaseConfig);
         auth = getAuth(app);
-        db = getFirestore(app);
+        // Force long-polling transport so restricted mobile/proxy connections don't stall on WebChannel streams
+        db = initializeFirestore(app, {
+          experimentalForceLongPolling: true,
+          useFetchStreams: false
+        });
 
         if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
           await signInWithCustomToken(auth, __initial_auth_token);
@@ -1910,15 +1914,20 @@
         cloudDocRef = getSharedCloudDocRef();
         if (!cloudDocRef) return;
 
-        const snap = await getDoc(cloudDocRef);
-        if (snap.exists() && snap.data()) {
-          applyCloudPayload(snap.data());
-        } else {
-          await pushStateToCloud(false);
+        try {
+          const snap = await getDoc(cloudDocRef);
+          if (snap.exists() && snap.data()) {
+            applyCloudPayload(snap.data());
+          } else {
+            await pushStateToCloud(false);
+          }
+        } catch {
+          // If the initial server read times out offline, rely on cached/local data and live snapshot listener
         }
 
         onSnapshot(
           cloudDocRef,
+          { includeMetadataChanges: false },
           (docSnap) => {
             if (!docSnap.exists()) return;
             const remoteData = docSnap.data();
@@ -1929,7 +1938,7 @@
             }
           },
           () => {
-            // Keep working seamlessly with local state on snapshot error
+            // Keep working seamlessly with local state when offline or unreachable
           }
         );
       } catch {
