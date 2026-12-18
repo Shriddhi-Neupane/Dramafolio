@@ -215,7 +215,8 @@
           </label>
 
           <button
-            type="submit"
+            type="button"
+            id="unlockSubmitBtn"
             class="w-full py-3.5 px-5 rounded-2xl bg-peach-500 hover:bg-peach-400 dark:bg-peach-400 dark:hover:bg-peach-300 text-cream-50 dark:text-espresso-950 font-bold text-sm sm:text-base shadow-lg shadow-peach-500/20 transition-all cursor-pointer active:scale-[0.99]"
           >
             Unlock Watchfolio
@@ -524,7 +525,7 @@
 
     <!-- Add Custom Page Section -->
     <div class="p-4 border-t border-peach-300/70 dark:border-peach-400/15 bg-cream-100/70 dark:bg-espresso-950/50">
-      <form id="addPageForm" class="space-y-2">
+      <form id="addPageForm" class="space-y-2" novalidate>
         <label
           for="newPageNameInput"
           class="block text-[11px] font-bold uppercase tracking-[0.15em] text-peach-600 dark:text-peach-400"
@@ -540,7 +541,8 @@
             class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-cream-50 dark:bg-espresso-900 border border-peach-300 dark:border-peach-400/25 text-xs sm:text-sm text-espresso-800 dark:text-cream-100 placeholder:text-espresso-700/45 dark:placeholder:text-cream-200/40 focus:outline-none focus:ring-2 focus:ring-peach-400"
           />
           <button
-            type="submit"
+            type="button"
+            id="addPageSubmitBtn"
             class="px-3.5 py-2 rounded-xl bg-peach-500 dark:bg-peach-400 text-cream-50 dark:text-espresso-950 text-xs font-bold shrink-0 cursor-pointer"
           >
             Add
@@ -691,7 +693,7 @@
         </button>
       </div>
 
-      <form id="dramaForm" class="p-4 sm:p-5 space-y-3.5 max-h-[82vh] overflow-y-auto">
+      <form id="dramaForm" class="p-4 sm:p-5 space-y-3.5 max-h-[82vh] overflow-y-auto" novalidate>
         <input type="hidden" id="editDramaId" value="" />
 
         <!-- Title -->
@@ -921,20 +923,42 @@
           </div>
         </div>
 
-        <!-- Cover Photo URL (Optional for Photo Grid) -->
-        <div class="rounded-2xl p-3.5 bg-cream-100/85 dark:bg-espresso-850/75 border border-peach-300/70 dark:border-peach-400/15">
-          <label
-            for="dramaCoverUrlInput"
-            class="block text-[11px] font-bold uppercase tracking-[0.16em] text-peach-600 dark:text-peach-400 mb-1.5"
-          >
-            COVER IMAGE URL (OPTIONAL)
-          </label>
-          <input
-            id="dramaCoverUrlInput"
-            type="url"
-            placeholder="https://... (optional poster photo)"
-            class="w-full px-3.5 py-2 rounded-xl bg-cream-50 dark:bg-espresso-900 border border-peach-300/85 dark:border-peach-400/20 text-xs sm:text-sm text-espresso-800 dark:text-cream-100 placeholder:text-espresso-700/45 dark:placeholder:text-cream-200/40 focus:outline-none focus:ring-2 focus:ring-peach-400"
-          />
+        <!-- Cover Photo URL + Live Preview & Monogram Fallback -->
+        <div class="rounded-2xl p-3.5 bg-cream-100/85 dark:bg-espresso-850/75 border border-peach-300/70 dark:border-peach-400/15 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label
+              for="dramaCoverUrlInput"
+              class="block text-[11px] font-bold uppercase tracking-[0.16em] text-peach-600 dark:text-peach-400"
+            >
+              POSTER / COVER URL (HTTPS OR DATA URL)
+            </label>
+            <span id="coverPreviewStatus" class="text-[10px] font-bold text-espresso-700/65 dark:text-cream-200/65">
+              Monogram fallback ready
+            </span>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-16 rounded-xl bg-cream-50 dark:bg-espresso-900 border border-peach-300/85 dark:border-peach-400/25 overflow-hidden flex items-center justify-center shrink-0 relative">
+              <span
+                id="coverPreviewMonogram"
+                class="font-script text-2xl font-bold text-peach-500 dark:text-peach-400 select-none"
+              >
+                D
+              </span>
+              <img
+                id="coverPreviewImg"
+                alt="Poster preview"
+                class="hidden absolute inset-0 w-full h-full object-cover"
+              />
+            </div>
+
+            <input
+              id="dramaCoverUrlInput"
+              type="text"
+              placeholder="https://... or data:image/... (optional)"
+              class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-cream-50 dark:bg-espresso-900 border border-peach-300/85 dark:border-peach-400/20 text-xs sm:text-sm text-espresso-800 dark:text-cream-100 placeholder:text-espresso-700/45 dark:placeholder:text-cream-200/40 focus:outline-none focus:ring-2 focus:ring-peach-400"
+            />
+          </div>
         </div>
 
         <!-- Notes -->
@@ -972,7 +996,8 @@
               Cancel
             </button>
             <button
-              type="submit"
+              type="button"
+              id="saveDramaSubmitBtn"
               class="px-5 py-2.5 rounded-2xl bg-peach-500 hover:bg-peach-400 dark:bg-peach-400 dark:hover:bg-peach-300 text-cream-50 dark:text-espresso-950 text-xs sm:text-sm font-bold shadow-md shadow-peach-500/20 cursor-pointer"
             >
               Save Drama
@@ -1050,7 +1075,6 @@
         'Watching',
         'Completed',
         'Plan to Watch',
-        'On Hold',
         'Dropped'
       ];
 
@@ -1102,7 +1126,7 @@
             { id: 'all-dramas', name: 'All Dramas', pinned: true, isSystemAll: true },
             { id: 'k-drama', name: 'K-drama', pinned: false },
             { id: 'c-drama', name: 'C-drama', pinned: false },
-            { id: 'thai-drama', name: 'thai-drama', pinned: false },
+            { id: 'thai-drama', name: 'Thai-drama', pinned: false },
             { id: 'j-drama', name: 'J-drama', pinned: false },
             { id: 'animes', name: 'Animes', pinned: true },
             { id: 'movies', name: 'Movies', pinned: true }
@@ -1210,6 +1234,18 @@
         return String(num);
       }
 
+      function normalizePosterUrl(rawUrl) {
+        const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+        if (!trimmed) return '';
+        if (/^http:\/\//i.test(trimmed)) {
+          return trimmed.replace(/^http:\/\//i, 'https://');
+        }
+        if (/^https:\/\//i.test(trimmed) || /^data:image\//i.test(trimmed)) {
+          return trimmed;
+        }
+        return '';
+      }
+
       function sanitizeState(rawInput) {
         const source =
           rawInput && typeof rawInput === 'object' && rawInput.state && typeof rawInput.state === 'object'
@@ -1239,11 +1275,16 @@
               const rating = Number.isFinite(ratingNum)
                 ? Math.min(10, Math.max(0, Math.round(ratingNum * 10) / 10))
                 : 8.5;
+              const normalizedStatus = STATUS_OPTIONS.includes(d.status)
+                ? d.status
+                : d.status === 'On Hold'
+                ? 'Plan to Watch'
+                : 'Watching';
               return {
                 id: String(d.id || `d-${idx + 1}`),
                 title: String(d.title || 'Untitled Drama'),
                 categoryId: String(d.categoryId || 'c-drama'),
-                status: STATUS_OPTIONS.includes(d.status) ? d.status : 'Watching',
+                status: normalizedStatus,
                 isBL: Boolean(d.isBL),
                 rating,
                 genres: Array.isArray(d.genres) ? d.genres.map(String).filter(Boolean) : [],
@@ -1451,17 +1492,23 @@
         if (!lsState && idbState) {
           state = idbState;
           writeStateToLocalStorage(state);
+          applyTheme();
+          searchInput.value = state.searchQuery;
           updateResilienceBadge('Recovered from IndexedDB');
           renderAll();
         } else if (lsState && idbState && (idbState.updatedAt || 0) > (lsState.updatedAt || 0)) {
           state = idbState;
           writeStateToLocalStorage(state);
+          applyTheme();
+          searchInput.value = state.searchQuery;
           updateResilienceBadge('Saved & Protected');
           renderAll();
         } else if (!lsState && !idbState && snapshots.length > 0) {
           state = sanitizeState(snapshots[0].state);
           writeStateToLocalStorage(state);
           void idbSet(IDB_STATE_KEY, state);
+          applyTheme();
+          searchInput.value = state.searchQuery;
           updateResilienceBadge('Restored Snapshot');
           renderAll();
         } else {
@@ -1503,8 +1550,6 @@
             return 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35';
           case 'Plan to Watch':
             return 'bg-peach-400/20 text-peach-600 dark:text-peach-300 border-peach-400/40';
-          case 'On Hold':
-            return 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35';
           case 'Dropped':
             return 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35';
           default:
@@ -1554,6 +1599,7 @@
       const passcodeInput = document.getElementById('passcodeInput');
       const passcodeError = document.getElementById('passcodeError');
       const rememberDeviceCheckbox = document.getElementById('rememberDeviceCheckbox');
+      const unlockSubmitBtn = document.getElementById('unlockSubmitBtn');
       const lockAppBtn = document.getElementById('lockAppBtn');
 
       function isUnlocked() {
@@ -1588,8 +1634,7 @@
         passcodeInput.focus();
       }
 
-      passcodeForm.addEventListener('submit', (e) => {
-        e.preventDefault();
+      function handlePasscodeAttempt() {
         const entered = passcodeInput.value.trim().toLowerCase();
         if (entered === PASSCODE_SECRET) {
           passcodeError.classList.add('hidden');
@@ -1613,8 +1658,14 @@
           passcodeInput.classList.add('animate-shake');
           passcodeInput.focus();
         }
+      }
+
+      passcodeForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        handlePasscodeAttempt();
       });
 
+      unlockSubmitBtn.addEventListener('click', handlePasscodeAttempt);
       lockAppBtn.addEventListener('click', lockApp);
 
       // =====================================================================
@@ -1762,6 +1813,7 @@
       const unpinSelectedPagesBtn = document.getElementById('unpinSelectedPagesBtn');
       const addPageForm = document.getElementById('addPageForm');
       const newPageNameInput = document.getElementById('newPageNameInput');
+      const addPageSubmitBtn = document.getElementById('addPageSubmitBtn');
       const brandHomeBtn = document.getElementById('brandHomeBtn');
 
       let isMultiSelectPinMode = false;
@@ -1975,8 +2027,7 @@
         });
       }
 
-      addPageForm.addEventListener('submit', (e) => {
-        e.preventDefault();
+      function handleAddNewPage() {
         const name = newPageNameInput.value.trim();
         if (!name) return;
         const slugBase = name
@@ -1992,7 +2043,14 @@
         newPageNameInput.value = '';
         persistState('add-page');
         renderAll();
+      }
+
+      addPageForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        handleAddNewPage();
       });
+
+      addPageSubmitBtn.addEventListener('click', handleAddNewPage);
 
       // =====================================================================
       // BACKUP, EXPORT / IMPORT / COPY & SNAPSHOT RESTORE MODAL
@@ -2280,6 +2338,7 @@
           onSelect: (val) => {
             state.categoryFilter = val;
             persistState('category-filter');
+            renderFilterDropdowns();
             renderDramas();
           }
         });
@@ -2300,6 +2359,7 @@
           onSelect: (val) => {
             state.genreFilter = val;
             persistState('genre-filter');
+            renderFilterDropdowns();
             renderDramas();
           }
         });
@@ -2313,6 +2373,7 @@
           onSelect: (val) => {
             state.orderMode = val;
             persistState('order-mode');
+            renderFilterDropdowns();
             renderDramas();
           }
         });
@@ -2509,6 +2570,8 @@
                 const rank = index + 1;
                 const catName = getCategoryName(drama.categoryId);
                 const pct = Math.min(100, Math.round((drama.epWatched / Math.max(1, drama.epTotal)) * 100));
+                const safeCover = normalizePosterUrl(drama.coverUrl);
+
                 return `
                   <div
                     data-swipe-wrapper="${escapeHtml(drama.id)}"
@@ -2551,24 +2614,38 @@
                       data-swipe-surface="${escapeHtml(drama.id)}"
                       class="swipe-surface h-full rounded-3xl bg-cream-50 dark:bg-espresso-900 overflow-hidden flex flex-col justify-between"
                     >
-                      <!-- Top Script Category & Title Banner -->
-                      <div class="px-3 pt-3 pb-3.5 bg-gradient-to-b from-peach-300/35 via-cream-200/40 to-cream-50 dark:from-peach-400/15 dark:via-espresso-850/60 dark:to-espresso-900 border-b border-peach-300/60 dark:border-peach-400/15 text-center">
-                        <div class="flex items-center justify-between gap-1 mb-1">
-                          ${
-                            drama.isBL
-                              ? `<span class="px-2 py-0.5 rounded-full bg-peach-400 text-espresso-950 text-[10px] font-bold tracking-wide">BL</span>`
-                              : '<span></span>'
-                          }
-                          <span class="px-2 py-0.5 rounded-full bg-cream-100 dark:bg-espresso-950/90 text-espresso-800 dark:text-cream-100 border border-peach-300/80 dark:border-peach-400/25 text-[11px] font-bold tabular-nums">
-                            #${rank}
-                          </span>
+                      <!-- Top Script Category & Title Banner (with Optional Poster Image + Monogram Fallback) -->
+                      <div class="relative px-3 pt-3 pb-3.5 bg-gradient-to-b from-peach-300/35 via-cream-200/40 to-cream-50 dark:from-peach-400/15 dark:via-espresso-850/60 dark:to-espresso-900 border-b border-peach-300/60 dark:border-peach-400/15 text-center overflow-hidden">
+                        ${
+                          safeCover
+                            ? `<img
+                                src="${escapeHtml(safeCover)}"
+                                alt=""
+                                loading="lazy"
+                                referrerpolicy="no-referrer"
+                                onerror="this.remove()"
+                                class="absolute inset-0 w-full h-full object-cover opacity-20 dark:opacity-25 pointer-events-none"
+                              />`
+                            : ''
+                        }
+                        <div class="relative z-[1]">
+                          <div class="flex items-center justify-between gap-1 mb-1">
+                            ${
+                              drama.isBL
+                                ? `<span class="px-2 py-0.5 rounded-full bg-peach-400 text-espresso-950 text-[10px] font-bold tracking-wide">BL</span>`
+                                : '<span></span>'
+                            }
+                            <span class="px-2 py-0.5 rounded-full bg-cream-100/95 dark:bg-espresso-950/90 text-espresso-800 dark:text-cream-100 border border-peach-300/80 dark:border-peach-400/25 text-[11px] font-bold tabular-nums">
+                              #${rank}
+                            </span>
+                          </div>
+                          <p class="font-script text-xl sm:text-2xl text-peach-500 dark:text-peach-400 font-bold leading-tight truncate">
+                            ${escapeHtml(catName)}
+                          </p>
+                          <h3 class="font-serif text-base sm:text-xl font-bold text-espresso-800 dark:text-cream-100 mt-0.5 line-clamp-2 leading-snug">
+                            ${escapeHtml(drama.title)}
+                          </h3>
                         </div>
-                        <p class="font-script text-xl sm:text-2xl text-peach-500 dark:text-peach-400 font-bold leading-tight truncate">
-                          ${escapeHtml(catName)}
-                        </p>
-                        <h3 class="font-serif text-base sm:text-xl font-bold text-espresso-800 dark:text-cream-100 mt-0.5 line-clamp-2 leading-snug">
-                          ${escapeHtml(drama.title)}
-                        </h3>
                       </div>
 
                       <!-- Card Body -->
@@ -2723,8 +2800,7 @@
                 const rank = index + 1;
                 const catName = getCategoryName(drama.categoryId);
                 const grad = palettes[index % palettes.length];
-                const safeCover =
-                  drama.coverUrl && /^https?:\/\//i.test(drama.coverUrl) ? drama.coverUrl : '';
+                const safeCover = normalizePosterUrl(drama.coverUrl);
 
                 return `
                   <button
@@ -2739,7 +2815,8 @@
                             src="${escapeHtml(safeCover)}"
                             alt="${escapeHtml(drama.title)}"
                             loading="lazy"
-                            onerror="this.style.display='none'"
+                            referrerpolicy="no-referrer"
+                            onerror="this.remove()"
                             class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />`
                         : ''
@@ -2817,6 +2894,8 @@
                   const catName = getCategoryName(drama.categoryId);
                   const initial = (drama.title || 'D').charAt(0).toUpperCase();
                   const pct = Math.min(100, Math.round((drama.epWatched / Math.max(1, drama.epTotal)) * 100));
+                  const safeCover = normalizePosterUrl(drama.coverUrl);
+
                   return `
                     <div
                       data-swipe-wrapper="${escapeHtml(drama.id)}"
@@ -2869,8 +2948,20 @@
                           </div>
 
                           <div>
-                            <div class="w-10 h-12 rounded-xl bg-cream-100 dark:bg-espresso-950/80 border border-peach-300/80 dark:border-peach-400/25 flex items-center justify-center font-script text-xl font-bold text-peach-500 dark:text-peach-400">
-                              ${escapeHtml(initial)}
+                            <div class="relative w-10 h-12 rounded-xl bg-cream-100 dark:bg-espresso-950/80 border border-peach-300/80 dark:border-peach-400/25 overflow-hidden flex items-center justify-center font-script text-xl font-bold text-peach-500 dark:text-peach-400">
+                              <span>${escapeHtml(initial)}</span>
+                              ${
+                                safeCover
+                                  ? `<img
+                                      src="${escapeHtml(safeCover)}"
+                                      alt="${escapeHtml(drama.title)}"
+                                      loading="lazy"
+                                      referrerpolicy="no-referrer"
+                                      onerror="this.remove()"
+                                      class="absolute inset-0 w-full h-full object-cover"
+                                    />`
+                                  : ''
+                              }
                             </div>
                           </div>
 
@@ -3338,6 +3429,7 @@
       const closeDramaModalBtn = document.getElementById('closeDramaModalBtn');
       const cancelDramaModalBtn = document.getElementById('cancelDramaModalBtn');
       const deleteDramaBtn = document.getElementById('deleteDramaBtn');
+      const saveDramaSubmitBtn = document.getElementById('saveDramaSubmitBtn');
       const dramaForm = document.getElementById('dramaForm');
 
       const editDramaId = document.getElementById('editDramaId');
@@ -3364,6 +3456,9 @@
       const customGenreInput = document.getElementById('customGenreInput');
       const addCustomGenreBtn = document.getElementById('addCustomGenreBtn');
       const dramaCoverUrlInput = document.getElementById('dramaCoverUrlInput');
+      const coverPreviewImg = document.getElementById('coverPreviewImg');
+      const coverPreviewMonogram = document.getElementById('coverPreviewMonogram');
+      const coverPreviewStatus = document.getElementById('coverPreviewStatus');
       const dramaNotesInput = document.getElementById('dramaNotesInput');
 
       let modalCategoryValue = 'c-drama';
@@ -3371,6 +3466,43 @@
       let modalIsBLValue = false;
       let selectedModalGenres = new Set();
       let yearRangeStart = 2015;
+
+      function updatePosterPreview() {
+        const titleText = dramaTitleInput.value.trim();
+        coverPreviewMonogram.textContent = (titleText || 'D').charAt(0).toUpperCase();
+        const raw = dramaCoverUrlInput.value.trim();
+        const safeUrl = normalizePosterUrl(raw);
+
+        if (!raw) {
+          coverPreviewImg.classList.add('hidden');
+          coverPreviewImg.removeAttribute('src');
+          coverPreviewStatus.textContent = 'Monogram fallback ready';
+          return;
+        }
+
+        if (!safeUrl) {
+          coverPreviewImg.classList.add('hidden');
+          coverPreviewImg.removeAttribute('src');
+          coverPreviewStatus.textContent = 'Use https:// or data:image/...';
+          return;
+        }
+
+        coverPreviewStatus.textContent = 'Loading preview...';
+        coverPreviewImg.onload = () => {
+          coverPreviewImg.classList.remove('hidden');
+          coverPreviewStatus.textContent = 'Poster loaded';
+        };
+        coverPreviewImg.onerror = () => {
+          coverPreviewImg.classList.add('hidden');
+          coverPreviewImg.removeAttribute('src');
+          coverPreviewStatus.textContent = 'Blocked/unreachable — monogram used';
+        };
+        coverPreviewImg.referrerPolicy = 'no-referrer';
+        coverPreviewImg.src = safeUrl;
+      }
+
+      dramaTitleInput.addEventListener('input', updatePosterPreview);
+      dramaCoverUrlInput.addEventListener('input', updatePosterPreview);
 
       function renderModalBLOption() {
         const isYes = Boolean(modalIsBLValue);
@@ -3615,6 +3747,7 @@
         renderModalBLOption();
         renderModalDropdowns();
         renderModalGenreChips();
+        updatePosterPreview();
         dramaModal.classList.remove('hidden');
         dramaModal.classList.add('flex');
         dramaTitleInput.focus();
@@ -3639,8 +3772,7 @@
         deleteDramaWithUndo(id);
       });
 
-      dramaForm.addEventListener('submit', (e) => {
-        e.preventDefault();
+      function saveDramaFromModal() {
         const title = dramaTitleInput.value.trim();
         if (!title) {
           dramaTitleInput.focus();
@@ -3655,7 +3787,7 @@
           : 9.0;
         const year = normalizeYear(dramaYearInput.value);
         const genres = Array.from(selectedModalGenres);
-        const coverUrl = dramaCoverUrlInput.value.trim();
+        const coverUrl = normalizePosterUrl(dramaCoverUrlInput.value);
         const notes = dramaNotesInput.value.trim();
 
         if (editDramaId.value) {
@@ -3701,7 +3833,14 @@
 
         closeDramaModal();
         renderAll();
+      }
+
+      dramaForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveDramaFromModal();
       });
+
+      saveDramaSubmitBtn.addEventListener('click', saveDramaFromModal);
 
       // =====================================================================
       // INITIALIZATION
