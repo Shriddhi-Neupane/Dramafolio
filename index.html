@@ -578,8 +578,42 @@
             ● Saved &amp; Protected Automatically
           </p>
           <p>
-            Every change saves immediately to <strong>localStorage</strong>, mirrors to <strong>IndexedDB</strong>, and records a rolling versioned snapshot. Use Export/Import or Copy Snapshot to move between browsers or devices anytime.
+            Every change saves immediately to <strong>localStorage</strong>, mirrors to <strong>IndexedDB</strong>, and records a rolling versioned snapshot. Because local-only storage stays inside each device&rsquo;s browser, use the <strong>Sync Code</strong> or <strong>Export/Import</strong> below to move your watchlist between laptop and phone in seconds.
           </p>
+        </div>
+
+        <!-- Quick Device Transfer / Sync Code Panel -->
+        <div class="rounded-2xl p-3.5 bg-peach-300/20 dark:bg-peach-400/10 border border-peach-400/40 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-[0.15em] text-peach-600 dark:text-peach-300">
+              ⚡ QUICK DEVICE TRANSFER / SYNC CODE
+            </span>
+            <button
+              type="button"
+              id="copySyncCodeBtn"
+              class="px-3 py-1.5 rounded-xl bg-peach-500 hover:bg-peach-400 dark:bg-peach-400 dark:hover:bg-peach-300 text-cream-50 dark:text-espresso-950 text-[11px] font-bold shrink-0 cursor-pointer"
+            >
+              📋 Copy Sync Code
+            </button>
+          </div>
+          <p class="text-[11px] text-espresso-700/80 dark:text-cream-200/75 leading-relaxed">
+            Copy this compact code on your laptop and paste it on your phone (or vice versa) to transfer your entire watchlist, pages, and compressed posters without Firebase.
+          </p>
+          <div class="flex items-center gap-2">
+            <input
+              id="syncCodeInput"
+              type="text"
+              placeholder="Paste Sync Code (WF1:...) here..."
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-cream-50 dark:bg-espresso-900 border border-peach-300/85 dark:border-peach-400/25 text-[11px] font-mono text-espresso-800 dark:text-cream-100 placeholder:text-espresso-700/45 dark:placeholder:text-cream-200/40 focus:outline-none focus:ring-2 focus:ring-peach-400"
+            />
+            <button
+              type="button"
+              id="restoreFromSyncCodeBtn"
+              class="px-3.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 dark:bg-cream-100 dark:hover:bg-cream-200 text-cream-50 dark:text-espresso-950 text-[11px] font-bold shrink-0 cursor-pointer"
+            >
+              Restore from Code
+            </button>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -892,40 +926,38 @@
             <button
               type="button"
               id="clearModalGenresBtn"
-              class="text-xs font-bold text-peach-600 dark:text-peach-400 hover:underline cursor-pointer"
+              class="text-[11px] font-bold text-espresso-700/70 dark:text-cream-200/70 hover:text-peach-600 dark:hover:text-peach-400 cursor-pointer"
             >
               Clear
             </button>
           </div>
-
           <div id="modalGenreChipsGrid" class="flex flex-wrap gap-1.5"></div>
-
           <div class="flex items-center gap-2 pt-1">
             <input
               id="customGenreInput"
               type="text"
               maxlength="24"
               placeholder="Add custom genre..."
-              class="flex-1 px-3 py-1.5 rounded-xl bg-cream-50 dark:bg-espresso-900 border border-peach-300/80 dark:border-peach-400/20 text-xs text-espresso-800 dark:text-cream-100 placeholder:text-espresso-700/45 dark:placeholder:text-cream-200/40 focus:outline-none focus:ring-2 focus:ring-peach-400"
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-cream-50 dark:bg-espresso-900 border border-peach-300/85 dark:border-peach-400/20 text-xs text-espresso-800 dark:text-cream-100 placeholder:text-espresso-700/45 dark:placeholder:text-cream-200/40 focus:outline-none focus:ring-2 focus:ring-peach-400"
             />
             <button
               type="button"
               id="addCustomGenreBtn"
-              class="px-3 py-1.5 rounded-xl bg-peach-400/25 hover:bg-peach-400/40 text-peach-600 dark:text-peach-300 border border-peach-400/40 text-xs font-bold cursor-pointer"
+              class="px-3.5 py-2 rounded-xl bg-peach-400/25 hover:bg-peach-400/40 text-peach-600 dark:text-peach-300 border border-peach-400/40 text-xs font-bold shrink-0 cursor-pointer"
             >
-              + Genre
+              + Add
             </button>
           </div>
         </div>
 
-        <!-- Cover Photo URL + Live Preview & Monogram Fallback -->
+        <!-- Cover Photo URL + Upload / Camera Capture & Live Preview -->
         <div class="rounded-2xl p-3.5 bg-cream-100/85 dark:bg-espresso-850/75 border border-peach-300/70 dark:border-peach-400/15 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
             <label
               for="dramaCoverUrlInput"
               class="block text-[11px] font-bold uppercase tracking-[0.16em] text-peach-600 dark:text-peach-400"
             >
-              POSTER / COVER URL (HTTPS OR DATA URL)
+              POSTER / COVER PHOTO
             </label>
             <span id="coverPreviewStatus" class="text-[10px] font-bold text-espresso-700/65 dark:text-cream-200/65">
               Monogram fallback ready
@@ -947,12 +979,42 @@
               />
             </div>
 
-            <input
-              id="dramaCoverUrlInput"
-              type="text"
-              placeholder="https://... or data:image/... (optional)"
-              class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-cream-50 dark:bg-espresso-900 border border-peach-300/85 dark:border-peach-400/20 text-xs sm:text-sm text-espresso-800 dark:text-cream-100 placeholder:text-espresso-700/45 dark:placeholder:text-cream-200/40 focus:outline-none focus:ring-2 focus:ring-peach-400"
-            />
+            <div class="flex-1 min-w-0 space-y-2">
+              <input
+                id="dramaCoverUrlInput"
+                type="text"
+                placeholder="Paste https:// image URL or upload below..."
+                class="w-full min-w-0 px-3.5 py-2.5 rounded-xl bg-cream-50 dark:bg-espresso-900 border border-peach-300/85 dark:border-peach-400/20 text-xs sm:text-sm text-espresso-800 dark:text-cream-100 placeholder:text-espresso-700/45 dark:placeholder:text-cream-200/40 focus:outline-none focus:ring-2 focus:ring-peach-400"
+              />
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  id="uploadPhotoBtn"
+                  class="px-3 py-1.5 rounded-xl bg-peach-400/20 hover:bg-peach-400/35 text-peach-600 dark:text-peach-300 border border-peach-400/40 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>🖼</span>
+                  <span>Upload Photo</span>
+                </button>
+                <button
+                  type="button"
+                  id="takePhotoBtn"
+                  class="px-3 py-1.5 rounded-xl bg-peach-400/20 hover:bg-peach-400/35 text-peach-600 dark:text-peach-300 border border-peach-400/40 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>📷</span>
+                  <span>Take Photo</span>
+                </button>
+                <button
+                  type="button"
+                  id="removePhotoBtn"
+                  class="hidden px-3 py-1.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/22 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-bold cursor-pointer"
+                >
+                  Remove Photo
+                </button>
+              </div>
+              <input id="uploadPhotoInput" type="file" accept="image/*" class="hidden" />
+              <input id="takePhotoInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            </div>
           </div>
         </div>
 
@@ -2075,6 +2137,9 @@
       const openBackupDrawerBtn = document.getElementById('openBackupDrawerBtn');
       const backupModal = document.getElementById('backupModal');
       const closeBackupModalBtn = document.getElementById('closeBackupModalBtn');
+      const copySyncCodeBtn = document.getElementById('copySyncCodeBtn');
+      const syncCodeInput = document.getElementById('syncCodeInput');
+      const restoreFromSyncCodeBtn = document.getElementById('restoreFromSyncCodeBtn');
       const exportJsonBtn = document.getElementById('exportJsonBtn');
       const copySnapshotBtn = document.getElementById('copySnapshotBtn');
       const triggerImportJsonBtn = document.getElementById('triggerImportJsonBtn');
@@ -2100,6 +2165,38 @@
           null,
           2
         );
+      }
+
+      /**
+       * Encode the full Watchfolio state into a compact UTF-8-safe base64 Sync Code.
+       */
+      function buildSyncCode() {
+        const json = JSON.stringify(sanitizeState(state));
+        const bytes = new TextEncoder().encode(json);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 1) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        return `WF1:${btoa(binary)}`;
+      }
+
+      /**
+       * Decode a WF1:... Sync Code (or raw JSON) back into a Watchfolio state object.
+       */
+      function decodeSyncCode(rawCode) {
+        const trimmed = String(rawCode || '').trim();
+        if (!trimmed) throw new Error('Empty sync code');
+        if (trimmed.startsWith('WF1:')) {
+          const b64 = trimmed.slice(4).replace(/\s+/g, '');
+          const binary = atob(b64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i += 1) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          const jsonStr = new TextDecoder().decode(bytes);
+          return JSON.parse(jsonStr);
+        }
+        return JSON.parse(trimmed);
       }
 
       function renderSnapshotHistoryList() {
@@ -2166,6 +2263,46 @@
       closeBackupModalBtn.addEventListener('click', closeBackupModal);
       backupModal.addEventListener('click', (e) => {
         if (e.target === backupModal) closeBackupModal();
+      });
+
+      copySyncCodeBtn.addEventListener('click', () => {
+        const code = buildSyncCode();
+        syncCodeInput.value = code;
+        syncCodeInput.select();
+        let copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } catch (e) {
+          copied = false;
+        }
+        if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).catch(() => {});
+        }
+        setBackupFeedback('Sync Code copied! Paste it on your other device.');
+        showToastMessage('Sync Code copied!', { showUndo: false, durationMs: 2800 });
+      });
+
+      restoreFromSyncCodeBtn.addEventListener('click', () => {
+        const raw = syncCodeInput.value.trim();
+        if (!raw) {
+          setBackupFeedback('Paste a Sync Code first.');
+          syncCodeInput.focus();
+          return;
+        }
+        try {
+          const parsed = decodeSyncCode(raw);
+          state = sanitizeState(parsed);
+          applyTheme();
+          searchInput.value = state.searchQuery;
+          persistState('sync-code-restore');
+          renderAll();
+          renderSnapshotHistoryList();
+          syncCodeInput.value = '';
+          setBackupFeedback('Restored watchlist from Sync Code!');
+          showToastMessage('Watchlist restored from Sync Code!', { showUndo: false, durationMs: 3200 });
+        } catch (err) {
+          setBackupFeedback('Invalid Sync Code.');
+        }
       });
 
       exportJsonBtn.addEventListener('click', () => {
@@ -3480,6 +3617,11 @@
       const coverPreviewImg = document.getElementById('coverPreviewImg');
       const coverPreviewMonogram = document.getElementById('coverPreviewMonogram');
       const coverPreviewStatus = document.getElementById('coverPreviewStatus');
+      const uploadPhotoBtn = document.getElementById('uploadPhotoBtn');
+      const takePhotoBtn = document.getElementById('takePhotoBtn');
+      const removePhotoBtn = document.getElementById('removePhotoBtn');
+      const uploadPhotoInput = document.getElementById('uploadPhotoInput');
+      const takePhotoInput = document.getElementById('takePhotoInput');
       const dramaNotesInput = document.getElementById('dramaNotesInput');
 
       let modalCategoryValue = 'c-drama';
@@ -3508,21 +3650,26 @@
         if (!raw) {
           coverPreviewImg.classList.add('hidden');
           coverPreviewImg.removeAttribute('src');
+          removePhotoBtn.classList.add('hidden');
           coverPreviewStatus.textContent = 'Monogram fallback ready';
           return;
         }
 
+        removePhotoBtn.classList.remove('hidden');
+
         if (!safeUrl) {
           coverPreviewImg.classList.add('hidden');
           coverPreviewImg.removeAttribute('src');
-          coverPreviewStatus.textContent = 'Use https:// or data:image/...';
+          coverPreviewStatus.textContent = 'Use https:// or upload a photo';
           return;
         }
 
         coverPreviewStatus.textContent = 'Loading preview...';
         coverPreviewImg.onload = () => {
           coverPreviewImg.classList.remove('hidden');
-          coverPreviewStatus.textContent = 'Poster loaded';
+          coverPreviewStatus.textContent = /^data:image\//i.test(safeUrl)
+            ? 'Photo saved locally'
+            : 'Poster loaded';
         };
         coverPreviewImg.onerror = () => {
           coverPreviewImg.classList.add('hidden');
@@ -3532,6 +3679,75 @@
         coverPreviewImg.referrerPolicy = 'no-referrer';
         coverPreviewImg.src = safeUrl;
       }
+
+      /**
+       * Resize and compress a selected or camera-captured image on an offscreen
+       * HTML5 Canvas (~480px max edge, JPEG quality 0.72) into a data URL.
+       */
+      function processSelectedPosterFile(file) {
+        if (!file || !file.type.startsWith('image/')) return;
+        coverPreviewStatus.textContent = 'Optimizing photo...';
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const MAX_DIM = 480;
+            let width = img.naturalWidth || img.width;
+            let height = img.naturalHeight || img.height;
+
+            if (width > MAX_DIM || height > MAX_DIM) {
+              if (width >= height) {
+                height = Math.round((height * MAX_DIM) / width);
+                width = MAX_DIM;
+              } else {
+                width = Math.round((width * MAX_DIM) / height);
+                height = MAX_DIM;
+              }
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+            dramaCoverUrlInput.value = compressedDataUrl;
+            updatePosterPreview();
+          };
+          img.onerror = () => {
+            coverPreviewStatus.textContent = 'Could not read image';
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.onerror = () => {
+          coverPreviewStatus.textContent = 'Could not read image';
+        };
+        reader.readAsDataURL(file);
+      }
+
+      uploadPhotoBtn.addEventListener('click', () => uploadPhotoInput.click());
+      takePhotoBtn.addEventListener('click', () => takePhotoInput.click());
+
+      uploadPhotoInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) processSelectedPosterFile(file);
+        uploadPhotoInput.value = '';
+      });
+
+      takePhotoInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) processSelectedPosterFile(file);
+        takePhotoInput.value = '';
+      });
+
+      removePhotoBtn.addEventListener('click', () => {
+        dramaCoverUrlInput.value = '';
+        uploadPhotoInput.value = '';
+        takePhotoInput.value = '';
+        updatePosterPreview();
+      });
 
       dramaTitleInput.addEventListener('input', () => {
         updatePosterPreview();
